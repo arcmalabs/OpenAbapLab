@@ -1,0 +1,327 @@
+<mvc:View
+  controllerName="openabap.lab.controller.App"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+  height="100%"
+  displayBlock="true">
+  <Page showHeader="false" enableScrolling="false">
+    <content>
+      <VBox height="100%" width="100%" renderType="Bare" class="openabapFullHeight">
+        <!-- Classic Desktop IDE Top Menu Bar -->
+        <OverflowToolbar design="Solid" class="openabapTopMenuBar">
+          <Image
+            src="./assets/openabap-lab-logo.png"
+            alt="{i18n>aboutLogoAlt}"
+            tooltip="{i18n>appTitle} — {ui>/activeSectionLabel}"
+            width="1.85rem"
+            height="1.85rem"
+            decorative="false"
+            press=".onOpenAboutDialog"
+            class="openabapTopBarLogo">
+            <layoutData>
+              <OverflowToolbarLayoutData priority="NeverOverflow" />
+            </layoutData>
+          </Image>
+          <Title text="{i18n>appTitle}" level="H5" wrapping="false" class="sapUiTinyMarginEnd">
+            <layoutData>
+              <OverflowToolbarLayoutData priority="NeverOverflow" />
+            </layoutData>
+          </Title>
+          <ToolbarSeparator />
+
+          <!-- File Menu -->
+          <MenuButton text="{i18n>menuFile}" type="Transparent">
+            <menu>
+              <Menu itemSelected=".onMenuAction">
+                <MenuItem key="file:new" text="{i18n>fileNew}" icon="sap-icon://add-document" />
+                <MenuItem key="file:save" text="{i18n>fileSave}" icon="sap-icon://save" />
+                <MenuItem key="file:upload" text="{i18n>fileUpload}" icon="sap-icon://upload" startsSection="true" />
+                <MenuItem text="{i18n>fileExport}" icon="sap-icon://download">
+                  <items>
+                    <MenuItem key="file:dl-file" text="{i18n>fileDlFile}" icon="sap-icon://document-text" />
+                    <MenuItem key="file:dl-package" text="{i18n>fileDlPackage}" icon="sap-icon://product" />
+                    <MenuItem key="file:dl-repo" text="{i18n>fileDlRepo}" icon="sap-icon://folder-full" />
+                    <MenuItem key="file:dl-abapgit" text="{i18n>fileDlAbapgit}" icon="sap-icon://download-from-cloud" startsSection="true" />
+                  </items>
+                </MenuItem>
+                <MenuItem key="file:seed" text="{i18n>fileSeed}" icon="sap-icon://database" startsSection="true" />
+                <MenuItem key="file:reset" text="{i18n>fileReset}" icon="sap-icon://reset" />
+              </Menu>
+            </menu>
+          </MenuButton>
+
+          <!-- Edit Menu -->
+          <MenuButton text="{i18n>menuEdit}" type="Transparent">
+            <menu>
+              <Menu itemSelected=".onMenuAction">
+                <MenuItem key="edit:format" text="{i18n>editFormat}" icon="sap-icon://edit" />
+                <MenuItem key="edit:lint" text="{i18n>editLint}" icon="sap-icon://inspect" />
+                <MenuItem key="edit:bp-toggle" text="{i18n>editBpToggle}" icon="sap-icon://status-negative" startsSection="true" />
+                <MenuItem key="edit:bp-insert" text="{i18n>editBpInsert}" icon="sap-icon://add-process" />
+                <MenuItem key="edit:bp-clear" text="{i18n>editBpClear}" icon="sap-icon://clear-all" />
+                <MenuItem text="{i18n>menuLanguage}" icon="sap-icon://globe" startsSection="true">
+                  <items>
+                    <MenuItem
+                      key="lang:es"
+                      text="{i18n>langSpanish}"
+                      icon="{= ${ui>/language} === 'es' ? 'sap-icon://accept' : 'sap-icon://world' }" />
+                    <MenuItem
+                      key="lang:en"
+                      text="{i18n>langEnglish}"
+                      icon="{= ${ui>/language} === 'en' ? 'sap-icon://accept' : 'sap-icon://world' }" />
+                  </items>
+                </MenuItem>
+                <MenuItem text="{i18n>menuTheme}" icon="sap-icon://palette">
+                  <items>
+                    <MenuItem
+                      key="theme:sap_horizon"
+                      text="{i18n>themeHorizon}"
+                      icon="{= ${ui>/theme} === 'sap_horizon' ? 'sap-icon://accept' : 'sap-icon://light-mode' }" />
+                    <MenuItem
+                      key="theme:sap_horizon_dark"
+                      text="{i18n>themeHorizonDark}"
+                      icon="{= ${ui>/theme} === 'sap_horizon_dark' ? 'sap-icon://accept' : 'sap-icon://dark-mode' }" />
+                    <MenuItem
+                      key="theme:sap_horizon_hcb"
+                      text="{i18n>themeHorizonHcb}"
+                      icon="{= ${ui>/theme} === 'sap_horizon_hcb' ? 'sap-icon://accept' : 'sap-icon://color-fill' }" />
+                    <MenuItem
+                      key="theme:sap_horizon_hcw"
+                      text="{i18n>themeHorizonHcw}"
+                      icon="{= ${ui>/theme} === 'sap_horizon_hcw' ? 'sap-icon://accept' : 'sap-icon://color-fill' }" />
+                    <MenuItem
+                      key="theme:sap_fiori_3"
+                      text="{i18n>themeFiori3}"
+                      icon="{= ${ui>/theme} === 'sap_fiori_3' ? 'sap-icon://accept' : 'sap-icon://light-mode' }" />
+                    <MenuItem
+                      key="theme:sap_fiori_3_dark"
+                      text="{i18n>themeFiori3Dark}"
+                      icon="{= ${ui>/theme} === 'sap_fiori_3_dark' ? 'sap-icon://accept' : 'sap-icon://dark-mode' }" />
+                  </items>
+                </MenuItem>
+              </Menu>
+            </menu>
+          </MenuButton>
+
+          <!-- Run Menu -->
+          <MenuButton text="{i18n>menuRun}" type="Transparent">
+            <menu>
+              <Menu itemSelected=".onMenuAction">
+                <MenuItem key="run:execute" text="{i18n>runExecute}" icon="sap-icon://media-play" />
+                <MenuItem key="run:toggle-debug" text="{i18n>runToggleDebug}" icon="sap-icon://developer-settings" />
+                <MenuItem key="run:test" text="{i18n>runTest}" icon="sap-icon://lab" />
+                <MenuItem key="run:f5" text="{i18n>runF5}" icon="sap-icon://step" startsSection="true" />
+                <MenuItem key="run:f6" text="{i18n>runF6}" icon="sap-icon://media-forward" />
+                <MenuItem key="run:f7" text="{i18n>runF7}" icon="sap-icon://nav-back" />
+                <MenuItem key="run:f8" text="{i18n>runF8}" icon="sap-icon://media-play" />
+                <MenuItem key="run:stop" text="{i18n>runStop}" icon="sap-icon://stop" />
+                <MenuItem text="{i18n>runGuidedExamples}" icon="sap-icon://learning-assistant" startsSection="true">
+                  <items>
+                    <MenuItem key="run:ex-debug" text="{i18n>runExDebug}" icon="sap-icon://inspect" />
+                    <MenuItem key="run:ex-screen" text="{i18n>runExScreen}" icon="sap-icon://desktop-mobile" />
+                    <MenuItem key="run:ex-test" text="{i18n>runExTest}" icon="sap-icon://lab" />
+                  </items>
+                </MenuItem>
+              </Menu>
+            </menu>
+          </MenuButton>
+
+          <!-- View Menu -->
+          <MenuButton text="{i18n>menuView}" type="Transparent">
+            <menu>
+              <Menu itemSelected=".onMenuAction">
+                <MenuItem
+                  key="nav:sandbox"
+                  text="{i18n>navSandbox}"
+                  icon="{= ${ui>/selectedKey} === 'sandbox' ? 'sap-icon://accept' : 'sap-icon://syntax' }" />
+                <MenuItem
+                  key="nav:workbench"
+                  text="{i18n>navWorkbench}"
+                  icon="{= ${ui>/selectedKey} === 'workbench' ? 'sap-icon://accept' : 'sap-icon://database' }" />
+                <MenuItem key="view:toggle-se80" text="{i18n>viewToggleSe80}" icon="sap-icon://tree" startsSection="true" />
+                <MenuItem key="view:toggle-memory" text="{i18n>viewToggleMemory}" icon="sap-icon://detail-view" />
+                <MenuItem key="view:toggle-maximize" text="{i18n>viewToggleMaximize}" icon="sap-icon://full-screen" />
+              </Menu>
+            </menu>
+          </MenuButton>
+
+          <!-- Windows Menu -->
+          <MenuButton text="{i18n>menuWindows}" type="Transparent" tooltip="{i18n>menuWindowsTooltip}">
+            <menu>
+              <Menu itemSelected=".onMenuAction">
+                <MenuItem key="tab:editor" text="{i18n>tabEditor}" icon="sap-icon://syntax" />
+                <MenuItem key="tab:memory" text="{i18n>tabMemory}" icon="sap-icon://detail-view" />
+                <MenuItem key="tab:screen" text="{i18n>tabScreen}" icon="sap-icon://desktop-mobile" startsSection="true" />
+                <MenuItem key="tab:console" text="{i18n>tabConsole}" icon="sap-icon://command-line-interfaces" />
+                <MenuItem key="tab:debugger" text="{i18n>tabDebugger}" icon="sap-icon://inspect" />
+                <MenuItem key="tab:tests" text="{i18n>tabTests}" icon="sap-icon://lab" />
+                <MenuItem key="tab:lint" text="{i18n>tabLint}" icon="sap-icon://quality-issue" />
+                <MenuItem key="tab:sql" text="{i18n>tabSql}" icon="sap-icon://database" />
+                <MenuItem key="tab:odata" text="{i18n>tabOdata}" icon="sap-icon://world" />
+                <MenuItem key="tab:sandbox" text="{i18n>tabSandbox}" icon="sap-icon://developer-settings" startsSection="true" />
+                <MenuItem text="{i18n>tabWorkbenchGroup}" icon="sap-icon://database">
+                  <items>
+                    <MenuItem key="tab:wb-ddic" text="{i18n>tabWbDdic}" icon="sap-icon://table-view" />
+                    <MenuItem key="tab:wb-cds" text="{i18n>tabWbCds}" icon="sap-icon://source-code" />
+                    <MenuItem key="tab:wb-srvb" text="{i18n>tabWbSrvb}" icon="sap-icon://connected" />
+                    <MenuItem key="tab:wb-transports" text="{i18n>tabWbTransports}" icon="sap-icon://shipping-status" />
+                  </items>
+                </MenuItem>
+                <MenuItem text="{i18n>tabPlatformGroup}" icon="sap-icon://org-chart">
+                  <items>
+                    <MenuItem key="tab:architecture" text="{i18n>tabArchitecture}" icon="sap-icon://org-chart" />
+                    <MenuItem key="tab:iac" text="{i18n>navIac}" icon="sap-icon://cloud" />
+                    <MenuItem key="tab:compatibility" text="{i18n>navCompatibility}" icon="sap-icon://validate" />
+                    <MenuItem key="tab:trialStrategy" text="{i18n>tabTrialStrategy}" icon="sap-icon://target-group" />
+                    <MenuItem key="tab:security" text="{i18n>navSecurity}" icon="sap-icon://shield" />
+                  </items>
+                </MenuItem>
+              </Menu>
+            </menu>
+          </MenuButton>
+
+          <!-- Platform Menu -->
+          <MenuButton text="{i18n>menuPlatform}" type="Transparent">
+            <menu>
+              <Menu itemSelected=".onMenuAction">
+                <MenuItem
+                  key="nav:architecture"
+                  text="{i18n>navArchitecture}"
+                  icon="{= ${ui>/selectedKey} === 'architecture' ? 'sap-icon://accept' : 'sap-icon://org-chart' }" />
+                <MenuItem
+                  key="nav:iac"
+                  text="{i18n>navIac}"
+                  icon="{= ${ui>/selectedKey} === 'iac' ? 'sap-icon://accept' : 'sap-icon://cloud' }" />
+                <MenuItem
+                  key="nav:compatibility"
+                  text="{i18n>navCompatibility}"
+                  icon="{= ${ui>/selectedKey} === 'compatibility' ? 'sap-icon://accept' : 'sap-icon://validate' }" />
+                <MenuItem
+                  key="nav:trialStrategy"
+                  text="{i18n>navTrialStrategy}"
+                  icon="{= ${ui>/selectedKey} === 'trialStrategy' ? 'sap-icon://accept' : 'sap-icon://target-group' }" />
+                <MenuItem
+                  key="nav:security"
+                  text="{i18n>navSecurity}"
+                  icon="{= ${ui>/selectedKey} === 'security' ? 'sap-icon://accept' : 'sap-icon://shield' }" />
+              </Menu>
+            </menu>
+          </MenuButton>
+
+          <!-- Help Menu -->
+          <MenuButton text="{i18n>menuHelp}" type="Transparent">
+            <menu>
+              <Menu itemSelected=".onMenuAction">
+                <MenuItem key="help:shortcuts" text="{i18n>helpShortcuts}" icon="sap-icon://keyboard-and-mouse" />
+                <MenuItem key="help:cookies" text="{i18n>helpCookies}" icon="sap-icon://shield" />
+                <MenuItem key="help:about" text="{i18n>menuAbout}" icon="sap-icon://person-placeholder" startsSection="true" />
+              </Menu>
+            </menu>
+          </MenuButton>
+
+          <ToolbarSpacer />
+
+          <Button
+            id="topPrimaryActionBtn"
+            text="{ui>/primaryActionText}"
+            type="Emphasized"
+            icon="sap-icon://media-play"
+            press=".onPrimaryAction" />
+          <ToolbarSeparator />
+          <Link
+            text="{i18n>linkEditor}"
+            href="{ui>/editorTabUrl}"
+            target="_blank"
+            emphasized="true"
+            press=".onBeforeTopAuxTabPress"
+            tooltip="{i18n>linkEditorTooltip}"
+            class="sapUiTinyMarginBegin" />
+          <Link
+            text="{i18n>linkMemory}"
+            href="{ui>/memoryTabUrl}"
+            target="_blank"
+            emphasized="true"
+            press=".onBeforeTopAuxTabPress"
+            tooltip="{i18n>linkMemoryTooltip}"
+            class="sapUiTinyMarginBegin" />
+          <Link
+            id="topNewTabLink"
+            text="{i18n>linkOutput}"
+            href="{ui>/activeAuxTabUrl}"
+            target="_blank"
+            emphasized="true"
+            press=".onBeforeTopAuxTabPress"
+            tooltip="{i18n>linkOutputTooltip}"
+            class="sapUiTinyMarginBegin sapUiTinyMarginEnd" />
+        </OverflowToolbar>
+
+        <MessageStrip
+          text="{i18n>legalNotice}"
+          type="Information"
+          showIcon="true"
+          showCloseButton="false"
+          class="openabapLegalStrip" />
+
+        <NavContainer id="pageContainer" height="100%">
+          <layoutData>
+            <FlexItemData growFactor="1" minHeight="0px" />
+          </layoutData>
+          <pages>
+            <mvc:XMLView id="sandboxView" viewName="openabap.lab.view.SandboxIde" />
+            <mvc:XMLView id="workbenchView" viewName="openabap.lab.view.Workbench" />
+            <mvc:XMLView id="architectureView" viewName="openabap.lab.view.Architecture" />
+            <mvc:XMLView id="iacView" viewName="openabap.lab.view.IacTerraform" />
+            <mvc:XMLView id="compatibilityView" viewName="openabap.lab.view.Compatibility" />
+            <mvc:XMLView id="trialStrategyView" viewName="openabap.lab.view.TrialStrategy" />
+            <mvc:XMLView id="securityView" viewName="openabap.lab.view.SecurityRoadmap" />
+          </pages>
+        </NavContainer>
+
+        <HBox
+          id="cookieConsentBanner"
+          visible="{ui>/showCookieBanner}"
+          alignItems="Center"
+          justifyContent="SpaceBetween"
+          wrap="Wrap"
+          class="openabapCookieBanner">
+          <VBox class="openabapCookieBannerTextBox">
+            <Text
+              text="{i18n>cookieBannerText}"
+              class="openabapCookieBannerText" />
+            <Link text="{i18n>cookieBannerLegalLink}" press=".onOpenAboutDialog" class="sapUiTinyMarginTop" />
+          </VBox>
+          <HBox alignItems="Center" wrap="Wrap" class="openabapCookieBannerActions">
+            <Button
+              text="{i18n>cookieBtnRejectAll}"
+              type="Default"
+              press=".onRejectCookies"
+              class="sapUiTinyMarginEnd" />
+            <Button
+              text="{i18n>cookieBtnConfigure}"
+              type="Transparent"
+              icon="sap-icon://action-settings"
+              press=".onOpenCookieSettingsDialog"
+              class="sapUiTinyMarginEnd" />
+            <Button
+              text="{i18n>cookieBtnAcceptAll}"
+              type="Emphasized"
+              press=".onAcceptAllCookies" />
+          </HBox>
+        </HBox>
+
+        <Bar design="Footer" class="openabapFooterBar">
+          <contentLeft>
+            <Text text="OpenUI5 1.120 LTS (Apache-2.0)" />
+          </contentLeft>
+          <contentRight>
+            <Text text="{i18n>footerLanguageLabel} {ui>/languageLabel}" class="sapUiTinyMarginEnd" />
+            <Text text="·" class="sapUiTinyMarginEnd" />
+            <Text text="{i18n>footerThemeLabel} {ui>/themeLabel}" class="sapUiTinyMarginEnd" />
+            <Link text="{i18n>footerCookies}" press=".onOpenCookieSettingsDialog" class="sapUiTinyMarginEnd" />
+            <Link text="{i18n>menuAbout}" press=".onOpenAboutDialog" />
+          </contentRight>
+        </Bar>
+      </VBox>
+    </content>
+  </Page>
+</mvc:View>

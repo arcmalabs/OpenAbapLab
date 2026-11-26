@@ -1,0 +1,119 @@
+<mvc:View
+  controllerName="openabap.lab.controller.IacTerraform"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+  xmlns:l="sap.ui.layout"
+  xmlns:ce="sap.ui.codeeditor"
+  height="100%">
+  <Page title="{i18n>iacPageTitle}" enableScrolling="true">
+    <subHeader>
+      <OverflowToolbar>
+        <SegmentedButton
+          selectedKey="{blueprint>/selectedIacCategory}"
+          selectionChange=".onFilterCategory">
+          <items>
+            <SegmentedButtonItem key="Todos" text="{i18n>commonAll}" />
+            <SegmentedButtonItem key="AWS Terraform" text="AWS Terraform" />
+            <SegmentedButtonItem key="Contenedores" text="{i18n>iacCatContainers}" />
+            <SegmentedButtonItem key="Kubernetes" text="Kubernetes" />
+            <SegmentedButtonItem key="CI/CD y Docs" text="{i18n>iacCatCicdDocs}" />
+          </items>
+        </SegmentedButton>
+        <ToolbarSpacer />
+        <Button text="{i18n>iacCopyFile}" icon="sap-icon://copy" press=".onCopyArtifact" />
+        <Button text="{i18n>commonDownload}" icon="sap-icon://download" type="Emphasized" press=".onDownloadArtifact" />
+      </OverflowToolbar>
+    </subHeader>
+
+    <content>
+      <VBox class="openabapPagePadding">
+        <l:Grid defaultSpan="L4 M12 S12" hSpacing="1" vSpacing="1" class="sapUiSmallMarginBottom">
+          <Panel headerText="{i18n>iacManifestsPanel}">
+            <layoutData>
+              <l:GridData span="L4 M12 S12" />
+            </layoutData>
+            <content>
+              <List
+                mode="SingleSelectMaster"
+                items="{blueprint>/filteredIacArtifacts}"
+                selectionChange=".onSelectArtifact"
+                itemPress=".onSelectArtifact">
+                <StandardListItem
+                  type="Active"
+                  title="{blueprint>path}"
+                  description="{blueprint>title}"
+                  info="{blueprint>category}"
+                  icon="sap-icon://document-text"
+                  selected="{= ${blueprint>id} === ${blueprint>/selectedArtifact/id} }" />
+              </List>
+            </content>
+          </Panel>
+
+          <Panel headerText="{blueprint>/selectedArtifact/path}">
+            <layoutData>
+              <l:GridData span="L8 M12 S12" />
+            </layoutData>
+            <content>
+              <VBox renderType="Bare">
+                <Text text="{blueprint>/selectedArtifact/summary}" class="sapUiSmallMarginBottom" />
+                <ce:CodeEditor
+                  id="iacCodeEditor"
+                  type="{blueprint>/selectedArtifactMode}"
+                  value="{blueprint>/selectedArtifact/content}"
+                  editable="false"
+                  height="440px"
+                  width="100%"
+                  lineNumbers="true"
+                  syntaxHints="false"
+                  colorTheme="tomorrow_night" />
+              </VBox>
+            </content>
+          </Panel>
+        </l:Grid>
+
+        <!-- Environment Profiles & Runbook -->
+        <l:Grid defaultSpan="L6 M12 S12" hSpacing="1" vSpacing="1">
+          <Panel>
+            <headerToolbar>
+              <OverflowToolbar>
+                <Title text="{i18n>iacProfilesTitle}" level="H4" />
+                <ToolbarSpacer />
+                <SegmentedButton
+                  selectedKey="{blueprint>/envProfile}"
+                  selectionChange=".onEnvProfileChange">
+                  <items>
+                    <SegmentedButtonItem key="dev" text="dev" />
+                    <SegmentedButtonItem key="test" text="test" />
+                    <SegmentedButtonItem key="demo" text="demo" />
+                  </items>
+                </SegmentedButton>
+              </OverflowToolbar>
+            </headerToolbar>
+            <content>
+              <VBox renderType="Bare">
+                <Text text="{blueprint>/envSummary}" class="sapUiSmallMarginBottom" />
+                <TextArea
+                  value="{blueprint>/envTfvars}"
+                  editable="false"
+                  width="100%"
+                  rows="8"
+                  class="openabapMonoText" />
+              </VBox>
+            </content>
+          </Panel>
+
+          <Panel headerText="{i18n>iacRunbookPanel}">
+            <content>
+              <TextArea
+                value="{blueprint>/envRunbook}"
+                editable="false"
+                width="100%"
+                rows="11"
+                class="openabapMonoText" />
+            </content>
+          </Panel>
+        </l:Grid>
+      </VBox>
+    </content>
+  </Page>
+</mvc:View>

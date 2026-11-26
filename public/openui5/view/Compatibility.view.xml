@@ -1,0 +1,118 @@
+<mvc:View
+  controllerName="openabap.lab.controller.Compatibility"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+  xmlns:l="sap.ui.layout"
+  height="100%">
+  <Page title="{i18n>compatPageTitle}" enableScrolling="true">
+    <subHeader>
+      <OverflowToolbar>
+        <SegmentedButton
+          selectedKey="{blueprint>/compatStatusFilter}"
+          selectionChange=".onStatusFilterChange">
+          <items>
+            <SegmentedButtonItem key="Todos" text="{i18n>commonAll}" />
+            <SegmentedButtonItem key="Soportado" text="{i18n>compatFilterSupported}" />
+            <SegmentedButtonItem key="Parcial" text="{i18n>compatFilterPartial}" />
+            <SegmentedButtonItem key="No soportado" text="{i18n>compatFilterUnsupported}" />
+          </items>
+        </SegmentedButton>
+        <ToolbarSpacer />
+        <SearchField
+          width="18rem"
+          placeholder="{i18n>compatSearchPlaceholder}"
+          value="{blueprint>/compatSearchQuery}"
+          liveChange=".onSearchChange" />
+      </OverflowToolbar>
+    </subHeader>
+
+    <content>
+      <VBox class="openabapPagePadding">
+        <!-- Compatibility Matrix Table -->
+        <Panel headerText="{i18n>compatMatrixPanel}" class="sapUiSmallMarginBottom">
+          <Table
+            items="{blueprint>/filteredCompatibility}"
+            noDataText="{i18n>compatNoData}">
+            <columns>
+              <Column width="11rem"><Text text="{i18n>commonCategory}" /></Column>
+              <Column><Text text="{i18n>compatColFeature}" /></Column>
+              <Column width="10rem"><Text text="{i18n>commonStatus}" /></Column>
+              <Column><Text text="{i18n>compatColRealScope}" /></Column>
+              <Column><Text text="{i18n>compatColLimits}" /></Column>
+            </columns>
+            <items>
+              <ColumnListItem>
+                <cells>
+                  <Label text="{blueprint>category}" design="Bold" wrapping="true" />
+                  <Text text="{blueprint>feature}" />
+                  <ObjectStatus
+                    text="{blueprint>status}"
+                    state="{path: 'blueprint>status', formatter: '.formatter.compatStatusState'}"
+                    icon="{path: 'blueprint>status', formatter: '.formatter.compatStatusIcon'}" />
+                  <Text text="{blueprint>scopeNote}" />
+                  <Text text="{blueprint>expectedErrorOrLimit}" />
+                </cells>
+              </ColumnListItem>
+            </items>
+          </Table>
+        </Panel>
+
+        <!-- Clean-Room Parity Strategy -->
+        <Panel headerText="{i18n>compatParityPanel}" class="sapUiSmallMarginBottom">
+          <l:Grid defaultSpan="L6 M12 S12" hSpacing="1">
+            <VBox>
+              <Title text="{i18n>compatAllowedTitle}" level="H5" class="sapUiTinyMarginBottom" />
+              <Text text="{i18n>compatAllowed1}" />
+              <Text text="{i18n>compatAllowed2}" class="sapUiTinyMarginTop" />
+              <Text text="{i18n>compatAllowed3}" class="sapUiTinyMarginTop" />
+            </VBox>
+            <VBox>
+              <Title text="{i18n>compatForbiddenTitle}" level="H5" class="sapUiTinyMarginBottom" />
+              <Text text="{i18n>compatForbidden1}" />
+              <Text text="{i18n>compatForbidden2}" class="sapUiTinyMarginTop" />
+              <Text text="{i18n>compatForbidden3}" class="sapUiTinyMarginTop" />
+            </VBox>
+          </l:Grid>
+        </Panel>
+
+        <!-- SBOM & Licensing Table -->
+        <Panel headerText="{i18n>compatSbomPanel}">
+          <Table items="{blueprint>/licenseSbom}">
+            <columns>
+              <Column><Text text="{i18n>compatColComponent}" /></Column>
+              <Column width="11rem"><Text text="{i18n>compatColOrigin}" /></Column>
+              <Column width="12rem"><Text text="{i18n>compatColLicense}" /></Column>
+              <Column width="13rem"><Text text="{i18n>compatColEula}" /></Column>
+              <Column><Text text="{i18n>compatColLegalNotes}" /></Column>
+            </columns>
+            <items>
+              <ColumnListItem>
+                <cells>
+                  <Label text="{blueprint>component}" design="Bold" wrapping="true" />
+                  <Text text="{blueprint>origin}" />
+                  <Text text="{blueprint>license}" class="openabapMonoText" />
+                  <ObjectStatus
+                    text="{path: 'blueprint>eulaRequired', formatter: '.formatter.eulaText'}"
+                    state="{path: 'blueprint>eulaRequired', formatter: '.formatter.eulaState'}"
+                    icon="{path: 'blueprint>eulaRequired', formatter: '.formatter.eulaIcon'}" />
+                  <Text text="{blueprint>notes}" />
+                </cells>
+              </ColumnListItem>
+            </items>
+          </Table>
+          <Text
+            class="sapUiSmallMarginTop"
+            text="{i18n>compatTrademarkNotice}" />
+          <HBox alignItems="Center" class="sapUiTinyMarginTop">
+            <Label text="{i18n>compatAuthorLabel}" design="Bold" class="sapUiTinyMarginEnd" />
+            <Link
+              text="{i18n>compatAuthorLink}"
+              href="https://www.linkedin.com/in/albertoarce"
+              target="_blank"
+              emphasized="true" />
+          </HBox>
+        </Panel>
+      </VBox>
+    </content>
+  </Page>
+</mvc:View>

@@ -1,0 +1,176 @@
+<mvc:View
+  controllerName="openabap.lab.controller.TrialStrategy"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+  xmlns:l="sap.ui.layout"
+  height="100%">
+  <Page
+    title="{i18n>trialPageTitle}"
+    enableScrolling="true">
+    <subHeader>
+      <OverflowToolbar>
+        <SegmentedButton
+          selectedKey="{blueprint>/trialParityFilter}"
+          selectionChange=".onParityFilterChange">
+          <items>
+            <SegmentedButtonItem key="Todos" text="{i18n>commonAll}" />
+            <SegmentedButtonItem key="Superior al Trial" text="{i18n>trialFilterSuperior}" />
+            <SegmentedButtonItem key="Paridad Alta" text="{i18n>trialFilterHighParity}" />
+            <SegmentedButtonItem key="Equivalente Clean-Room" text="{i18n>trialFilterCleanRoom}" />
+            <SegmentedButtonItem key="Excluido por Licencia SAP" text="{i18n>trialFilterLegalLimit}" />
+          </items>
+        </SegmentedButton>
+        <ToolbarSpacer />
+        <SearchField
+          width="18rem"
+          placeholder="{i18n>trialSearchPlaceholder}"
+          value="{blueprint>/trialSearchQuery}"
+          liveChange=".onSearchChange" />
+      </OverflowToolbar>
+    </subHeader>
+
+    <content>
+      <VBox class="openabapPagePadding">
+        <!-- Executive Context Banner -->
+        <MessageStrip
+          type="Information"
+          showIcon="true"
+          class="sapUiSmallMarginBottom"
+          text="{i18n>trialContextStrip}" />
+
+        <!-- 01. Critical Product Audit (3 columns) -->
+        <Panel headerText="{i18n>trialAuditPanel}" class="sapUiSmallMarginBottom">
+          <l:Grid defaultSpan="L4 M12 S12" hSpacing="1" vSpacing="1">
+            <VBox>
+              <Title text="{i18n>trialStrengthsTitle}" level="H5" class="sapUiTinyMarginBottom" />
+              <List items="{blueprint>/trialAudit/strengths}" showSeparators="None">
+                <StandardListItem title="{blueprint>}" icon="sap-icon://sys-enter-2" />
+              </List>
+            </VBox>
+            <VBox>
+              <Title text="{i18n>trialClosedGapsTitle}" level="H5" class="sapUiTinyMarginBottom" />
+              <List items="{blueprint>/trialAudit/closedGaps}" showSeparators="None">
+                <StandardListItem title="{blueprint>}" icon="sap-icon://accept" />
+              </List>
+            </VBox>
+            <VBox>
+              <Title text="{i18n>trialLegalBoundsTitle}" level="H5" class="sapUiTinyMarginBottom" />
+              <List items="{blueprint>/trialAudit/legalBoundaries}" showSeparators="None">
+                <StandardListItem title="{blueprint>}" icon="sap-icon://locked" />
+              </List>
+            </VBox>
+          </l:Grid>
+        </Panel>
+
+        <!-- 02. Side-by-side Equivalence Matrix -->
+        <Panel headerText="{i18n>trialMatrixPanel}" class="sapUiSmallMarginBottom">
+          <Table
+            items="{blueprint>/filteredTrialEquivalence}"
+            noDataText="{i18n>trialMatrixNoData}">
+            <columns>
+              <Column width="12rem"><Text text="{i18n>archColDimension}" /></Column>
+              <Column><Text text="{i18n>trialColSapTrial}" /></Column>
+              <Column><Text text="{i18n>trialColOpenAbap}" /></Column>
+              <Column width="12rem"><Text text="{i18n>trialColEquivalence}" /></Column>
+              <Column><Text text="{i18n>trialColImpact}" /></Column>
+            </columns>
+            <items>
+              <ColumnListItem>
+                <cells>
+                  <Label text="{blueprint>dimension}" design="Bold" wrapping="true" />
+                  <Text text="{blueprint>sapTrial}" />
+                  <Text text="{blueprint>openAbapLab}" />
+                  <ObjectStatus
+                    text="{blueprint>parity}"
+                    state="{path: 'blueprint>parity', formatter: '.formatter.trialParityState'}"
+                    icon="{path: 'blueprint>parity', formatter: '.formatter.trialParityIcon'}" />
+                  <Text text="{blueprint>migrationNote}" />
+                </cells>
+              </ColumnListItem>
+            </items>
+          </Table>
+        </Panel>
+
+        <!-- 03. Go-To-Market & Open-Source Release Strategy -->
+        <Panel headerText="{i18n>trialReleasePanel}" class="sapUiSmallMarginBottom">
+          <Title text="{i18n>trialEditionsTitle}" level="H5" class="sapUiTinyMarginBottom" />
+          <Table items="{blueprint>/releaseStrategyEditions}" class="sapUiSmallMarginBottom">
+            <columns>
+              <Column width="13rem"><Text text="{i18n>trialColEdition}" /></Column>
+              <Column width="11rem"><Text text="{i18n>trialColLicenseModel}" /></Column>
+              <Column width="13rem"><Text text="{i18n>trialColAudience}" /></Column>
+              <Column><Text text="{i18n>trialColValueProp}" /></Column>
+              <Column width="13rem"><Text text="{i18n>trialColSustainability}" /></Column>
+            </columns>
+            <items>
+              <ColumnListItem>
+                <cells>
+                  <Label text="{blueprint>edition}" design="Bold" wrapping="true" />
+                  <Text text="{blueprint>license}" class="openabapMonoText" />
+                  <Text text="{blueprint>audience}" />
+                  <Text text="{blueprint>distribution}" />
+                  <Text text="{blueprint>sustainability}" />
+                </cells>
+              </ColumnListItem>
+            </items>
+          </Table>
+
+          <Title text="{i18n>trialWavesTitle}" level="H5" class="sapUiSmallMarginTop sapUiTinyMarginBottom" />
+          <Table items="{blueprint>/releaseStrategyWaves}">
+            <columns>
+              <Column width="11rem"><Text text="{i18n>trialColWave}" /></Column>
+              <Column width="14rem"><Text text="{i18n>trialColStrategicGoal}" /></Column>
+              <Column><Text text="{i18n>trialColDeliverables}" /></Column>
+              <Column width="15rem"><Text text="{i18n>trialColKpi}" /></Column>
+              <Column width="14rem"><Text text="{i18n>trialColLegalGuardrail}" /></Column>
+            </columns>
+            <items>
+              <ColumnListItem>
+                <cells>
+                  <Label text="{blueprint>wave}" design="Bold" wrapping="true" />
+                  <Text text="{blueprint>goal}" />
+                  <Text text="{blueprint>actions}" />
+                  <ObjectStatus text="{blueprint>kpi}" state="Information" icon="sap-icon://target-group" />
+                  <Text text="{blueprint>legalGuardrail}" />
+                </cells>
+              </ColumnListItem>
+            </items>
+          </Table>
+        </Panel>
+
+        <!-- 04. Interactive Post-Trial Migration Katas -->
+        <Panel headerText="{i18n>trialKatasPanel}">
+          <MessageStrip
+            type="Success"
+            showIcon="true"
+            class="sapUiSmallMarginBottom"
+            text="{i18n>trialKatasStrip}" />
+          <Table items="{blueprint>/migrationKatas}">
+            <columns>
+              <Column width="14rem"><Text text="{i18n>trialColKata}" /></Column>
+              <Column width="9rem"><Text text="{i18n>commonLevel}" /></Column>
+              <Column width="12rem"><Text text="{i18n>trialColTrialEquiv}" /></Column>
+              <Column><Text text="{i18n>trialColObjective}" /></Column>
+              <Column width="12rem" hAlign="End"><Text text="{i18n>commonAction}" /></Column>
+            </columns>
+            <items>
+              <ColumnListItem>
+                <cells>
+                  <Label text="{blueprint>title}" design="Bold" wrapping="true" />
+                  <ObjectStatus text="{blueprint>level}" state="Information" />
+                  <Text text="{blueprint>trialEquivalent}" class="openabapMonoText" />
+                  <Text text="{blueprint>objective}" />
+                  <Button
+                    text="{i18n>trialLoadInSandbox}"
+                    icon="sap-icon://syntax"
+                    type="Emphasized"
+                    press=".onLoadKataInSandbox" />
+                </cells>
+              </ColumnListItem>
+            </items>
+          </Table>
+        </Panel>
+      </VBox>
+    </content>
+  </Page>
+</mvc:View>

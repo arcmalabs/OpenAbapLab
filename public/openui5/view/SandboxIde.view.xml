@@ -1,0 +1,1202 @@
+<mvc:View
+  controllerName="openabap.lab.controller.SandboxIde"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+  xmlns:l="sap.ui.layout"
+  xmlns:ce="sap.ui.codeeditor"
+  xmlns:core="sap.ui.core"
+  height="100%">
+  <Page showHeader="false" enableScrolling="false">
+    <content>
+      <VBox height="100%" width="100%" renderType="Bare" class="openabapFullHeight">
+        <items>
+          <!-- CLI, Classic OK-Code (/h) & Repository Command Bar -->
+          <OverflowToolbar design="Solid">
+            <Input
+              id="okCodeInput"
+              value="{sandbox>/okCode}"
+              placeholder="/h · /n · /o"
+              tooltip="{i18n>sbOkCodeTooltip}"
+              width="7.2rem"
+              submit=".onOkCodeSubmit"
+              class="openabapMonoText" />
+            <ToggleButton
+              text="/h Debug"
+              tooltip="{i18n>sbDebugBtnTooltip}"
+              icon="sap-icon://developer-settings"
+              pressed="{sandbox>/debugArmed}"
+              type="{= ${sandbox>/debugArmed} ? 'Emphasized' : 'Default' }"
+              press=".onToggleDebugArmed" />
+            <ToggleButton
+              text="{i18n>sbMemoryPanelBtn}"
+              tooltip="{i18n>sbMemoryPanelTooltip}"
+              icon="sap-icon://detail-view"
+              pressed="{sandbox>/memoryPanelOpen}"
+              type="{= ${sandbox>/memoryPanelOpen} ? 'Emphasized' : 'Default' }"
+              press=".onToggleMemoryPanel" />
+            <ToolbarSeparator />
+            <Button
+              text="run"
+              tooltip="{i18n>sbRunTooltip}"
+              icon="sap-icon://media-play"
+              type="Emphasized"
+              enabled="{= !${sandbox>/busy} }"
+              press=".onRunCode" />
+            <Button text="test" tooltip="{i18n>sbTooltipTest}" icon="sap-icon://lab" enabled="{= !${sandbox>/busy} }" press=".onTestCode" />
+            <Button text="lint" tooltip="{i18n>sbTooltipLint}" icon="sap-icon://inspect" enabled="{= !${sandbox>/busy} }" press=".onLintCode" />
+            <Button text="format" tooltip="{i18n>sbTooltipFormat}" icon="sap-icon://edit" enabled="{= !${sandbox>/busy} }" press=".onFormatCode" />
+            <ToolbarSeparator />
+            <Button
+              text="{i18n>commonNew}"
+              tooltip="{i18n>sbNewObjTooltip}"
+              icon="sap-icon://add-document"
+              press=".onOpenNewObjectDialog" />
+            <Button
+              text="{i18n>commonSave}"
+              tooltip="{i18n>sbSaveObjTooltip}"
+              icon="sap-icon://save"
+              type="{= ${sandbox>/isDirty} ? 'Accept' : 'Default' }"
+              press=".onSaveActiveToIndexedDb" />
+            <MenuButton
+              text="{i18n>commonDownload}"
+              tooltip="{i18n>sbDownloadTooltip}"
+              icon="sap-icon://download">
+              <menu>
+                <Menu itemSelected=".onDownloadMenuSelect">
+                  <MenuItem key="file" text="{i18n>fileDlFile}" icon="sap-icon://document-text" />
+                  <MenuItem key="package" text="{i18n>fileDlPackage}" icon="sap-icon://product" />
+                  <MenuItem key="repo" text="{i18n>fileDlRepo}" icon="sap-icon://folder-full" />
+                  <MenuItem key="abapgit" text="{i18n>fileDlAbapgit}" icon="sap-icon://download-from-cloud" startsSection="true" />
+                </Menu>
+              </menu>
+            </MenuButton>
+            <Button
+              text="{i18n>commonUpload}"
+              tooltip="{i18n>sbUploadTooltip}"
+              icon="sap-icon://upload"
+              press=".onTriggerUploadFiles" />
+            <ToolbarSeparator />
+            <Button text="seed" tooltip="{i18n>sbTooltipSeed}" icon="sap-icon://database" press=".onSeedDb" />
+            <Button text="reset" tooltip="{i18n>sbTooltipReset}" icon="sap-icon://reset" press=".onResetSandbox" />
+            <ToolbarSpacer />
+            <Text
+              text="{i18n>sbQuotaLabel} {sandbox>/stepsExecuted}/{sandbox>/maxSteps} {i18n>sbStepsUnit} · {sandbox>/durationMs} ms · sy-subrc={sandbox>/sySubrc} · sy-dbcnt={sandbox>/syDbcnt}"
+              class="openabapMonoText sapUiTinyMarginEnd" />
+          </OverflowToolbar>
+
+          <MessageStrip
+            visible="{= ${sandbox>/cliMessage} !== '' }"
+            text="{sandbox>/cliMessage}"
+            type="Information"
+            showIcon="true"
+            showCloseButton="true"
+            close=".onCloseCliMessage"
+            class="openabapLegalStrip" />
+
+          <!-- Horizontal Split: Left SE80 Object Navigator | Center Vertical Splitter (Editor Top / Console & Tools Bottom) | Right Memory Panel -->
+          <l:Splitter id="ideMainSplitter" height="calc(100vh - 9.8rem)" width="100%" resize=".onCenterSplitterResize">
+            <l:contentAreas>
+              <!-- Left Standard SE80 / ADT Object Navigator -->
+              <Page title="{i18n>sbSe80Title}" enableScrolling="true" visible="{= !${sandbox>/inspectorMaximized} &amp;&amp; ${sandbox>/se80PanelOpen} }">
+                <layoutData>
+                  <l:SplitterLayoutData id="se80SplitterLayoutData" size="265px" minSize="210" />
+                </layoutData>
+                <headerContent>
+                  <Button
+                    icon="sap-icon://add-document"
+                    tooltip="{i18n>sbSe80NewTooltip}"
+                    type="Transparent"
+                    press=".onOpenNewObjectDialog" />
+                  <Button
+                    icon="sap-icon://expand-all"
+                    tooltip="{i18n>sbSe80ExpandTooltip}"
+                    type="Transparent"
+                    press=".onExpandAllTree" />
+                  <Button
+                    icon="sap-icon://collapse-all"
+                    tooltip="{i18n>sbSe80CollapseTooltip}"
+                    type="Transparent"
+                    press=".onCollapseAllTree" />
+                </headerContent>
+                <subHeader>
+                  <Toolbar>
+                    <SearchField
+                      value="{sandbox>/treeSearchQuery}"
+                      liveChange=".onTreeSearch"
+                      search=".onTreeSearch"
+                      placeholder="{i18n>sbSe80SearchPlaceholder}"
+                      width="100%" />
+                  </Toolbar>
+                </subHeader>
+                <content>
+                  <VBox width="100%">
+                    <Toolbar design="Info" height="2rem">
+                      <ObjectStatus
+                        text="{sandbox>/storageModeText}"
+                        state="{sandbox>/storageModeState}"
+                        icon="sap-icon://database" />
+                      <ToolbarSpacer />
+                      <Text text="{= ${sandbox>/files}.length + ' ' + ${i18n>sbSe80ObjUnit} }" class="openabapMonoText" />
+                    </Toolbar>
+                    <Tree
+                      id="objectNavigatorTree"
+                      mode="SingleSelectMaster"
+                      items="{path: 'sandbox>/repoTree', parameters: { arrayNames: ['nodes'] }}"
+                      selectionChange=".onTreeSelectionChange"
+                      itemPress=".onTreeItemPress"
+                      noDataText="{i18n>sbSe80NoData}">
+                      <StandardTreeItem
+                        title="{sandbox>text}"
+                        icon="{sandbox>icon}"
+                        type="{= ${sandbox>isLeaf} ? 'Active' : 'Inactive' }" />
+                    </Tree>
+                  </VBox>
+                </content>
+              </Page>
+
+              <!-- Center Workspace: Vertically Resizable Splitter (Editor TOP | Console & Diagnostics BOTTOM) -->
+              <l:Splitter
+                id="centerVerticalSplitter"
+                orientation="Vertical"
+                height="100%"
+                width="100%"
+                resize=".onCenterSplitterResize"
+                class="openabapWorkspacePane">
+                <l:layoutData>
+                  <l:SplitterLayoutData size="auto" minSize="400" />
+                </l:layoutData>
+                <l:contentAreas>
+                  <!-- TOP RESIZABLE PANE: OpenUI5 CodeEditor (Ace BSD-3-Clause) -->
+                  <Page
+                    id="editorPanePage"
+                    showHeader="false"
+                    enableScrolling="false"
+                    visible="{= !${sandbox>/inspectorMaximized} }"
+                    class="openabapEditorPanePage">
+                    <layoutData>
+                      <l:SplitterLayoutData id="editorSplitterLayoutData" size="48%" minSize="140" />
+                    </layoutData>
+                    <content>
+                      <VBox id="editorPanel" height="100%" width="100%" renderType="Bare" class="openabapFullHeight openabapEditorPanel">
+                        <items>
+                          <OverflowToolbar height="2.6rem" design="Solid" class="openabapEditorHeaderBar">
+                            <core:Icon src="sap-icon://syntax" class="sapUiTinyMarginEnd" />
+                            <ObjectStatus
+                              text="{sandbox>/activePackageName} · {sandbox>/activeObjectType}"
+                              state="Information" />
+                            <Title
+                              text="{= ${sandbox>/activeFileName} + (${sandbox>/isDirty} ? ' *' : '') }"
+                              level="H5"
+                              class="openabapMonoText" />
+                            <ObjectStatus
+                              visible="{= ${sandbox>/activeStorage} === 'indexeddb' }"
+                              text="IndexedDB"
+                              state="Success"
+                              icon="sap-icon://save" />
+                            <Text text="{sandbox>/activeFileDescription}" wrapping="false" />
+                            <ToolbarSpacer />
+                            <Button
+                              text="{= ${sandbox>/cursorLineHasBp} ? ${i18n>sbBpRemoveShort} + ' L' + ${sandbox>/cursorLine} + ' (F9)' : ${i18n>sbBpAddShort} + ' L' + ${sandbox>/cursorLine} + ' (F9)' }"
+                              tooltip="{i18n>sbBpCursorTooltip}"
+                              icon="sap-icon://status-negative"
+                              type="{= ${sandbox>/cursorLineHasBp} ? 'Reject' : 'Default' }"
+                              press=".onToggleBreakpointAtCursor" />
+                            <Button
+                              text="{i18n>sbInsertBpBtn}"
+                              tooltip="{i18n>sbInsertBpTooltip}"
+                              icon="sap-icon://add-process"
+                              type="Transparent"
+                              press=".onInsertBreakPointStatement" />
+                            <ObjectStatus
+                              visible="{= ${sandbox>/activeBreakpointItems}.length &gt; 0 }"
+                              text="{= ${sandbox>/activeBreakpointItems}.length + ' BP' }"
+                              state="Error"
+                              icon="sap-icon://status-negative" />
+                            <Button
+                              text="{= ${sandbox>/activeIsCustom} ? ${i18n>commonDelete} : ${i18n>commonRestore} }"
+                              tooltip="{= ${sandbox>/activeIsCustom} ? ${i18n>sbDeleteObjTooltip} : ${i18n>sbRevertObjTooltip} }"
+                              visible="{= ${sandbox>/activeStorage} === 'indexeddb' || ${sandbox>/activeIsCustom} }"
+                              icon="{= ${sandbox>/activeIsCustom} ? 'sap-icon://delete' : 'sap-icon://undo' }"
+                              type="Transparent"
+                              press=".onDeleteOrRevertActiveObject" />
+                            <Text text="L{sandbox>/cursorLine}/{sandbox>/lineCount}" class="openabapMonoText" />
+                            <Link
+                              text="{i18n>sbNewTabLink}"
+                              href="{sandbox>/popoutEditorUrl}"
+                              target="_blank"
+                              emphasized="true"
+                              press=".onBeforePopoutLinkPress"
+                              tooltip="{i18n>sbPopoutEditorTooltip}"
+                              class="sapUiTinyMarginBegin" />
+                          </OverflowToolbar>
+                          <VBox width="100%" height="100%" renderType="Bare" class="openabapEditorBodyHost">
+                            <layoutData>
+                              <FlexItemData growFactor="1" minHeight="0px" />
+                            </layoutData>
+                            <items>
+                              <ce:CodeEditor
+                                id="abapCodeEditor"
+                                type="abap"
+                                value="{path: 'sandbox>/editorSourceCode', mode: 'OneWay'}"
+                                height="100%"
+                                width="100%"
+                                lineNumbers="true"
+                                syntaxHints="false"
+                                colorTheme="{ui>/editorTheme}"
+                                liveChange=".onCodeLiveChange"
+                                class="openabapCodeEditorBox" />
+                            </items>
+                          </VBox>
+                        </items>
+                      </VBox>
+                    </content>
+                  </Page>
+
+                  <!-- BOTTOM RESIZABLE PANE: Maximize / Independent Browser Tab + Inspector Tabs -->
+                  <Page
+                    id="inspectorPanePage"
+                    showHeader="false"
+                    enableScrolling="true"
+                    class="openabapInspectorPanePage">
+                    <layoutData>
+                      <l:SplitterLayoutData id="inspectorSplitterLayoutData" size="auto" minSize="160" />
+                    </layoutData>
+                    <content>
+                      <VBox width="100%" class="openabapWorkspaceStack">
+                        <items>
+                          <OverflowToolbar id="inspectorWindowBar" design="Transparent" height="2.4rem" class="openabapInspectorWindowBar">
+                        <ObjectStatus
+                          visible="{sandbox>/inspectorMaximized}"
+                          text="{i18n>sbMaximizedNotice}"
+                          state="Information"
+                          icon="sap-icon://full-screen" />
+                        <Text
+                          visible="{= !${sandbox>/inspectorMaximized} }"
+                          text="{i18n>sbOutputPanelsPrefix} {sandbox>/activeFileName}"
+                          class="openabapMonoText" />
+                        <ToolbarSpacer />
+                        <ToggleButton
+                          text="{= ${sandbox>/inspectorMaximized} ? ${i18n>sbRestoreViewBtn} : ${i18n>sbMaximizePanelBtn} }"
+                          tooltip="{i18n>sbMaximizePanelTooltip}"
+                          icon="{= ${sandbox>/inspectorMaximized} ? 'sap-icon://exit-full-screen' : 'sap-icon://full-screen' }"
+                          pressed="{sandbox>/inspectorMaximized}"
+                          type="{= ${sandbox>/inspectorMaximized} ? 'Emphasized' : 'Transparent' }"
+                          press=".onToggleMaximizeInspector" />
+                        <Link
+                          text="{i18n>sbOpenPanelTabLink}"
+                          tooltip="{i18n>sbOpenPanelTabTooltip}"
+                          href="{sandbox>/popoutUrl}"
+                          target="_blank"
+                          emphasized="true"
+                          press=".onBeforePopoutLinkPress"
+                          class="sapUiTinyMarginBegin sapUiTinyMarginEnd" />
+                      </OverflowToolbar>
+
+                      <IconTabBar
+                        id="inspectorTabBar"
+                        selectedKey="{sandbox>/activeInspectorTab}"
+                        select=".onSelectInspectorTab"
+                        stretchContentHeight="false"
+                        expandable="false"
+                        class="openabapInspectorBar">
+                        <items>
+                          <!-- Tab 1: Console -->
+                          <IconTabFilter key="console" text="{i18n>sbTabConsole}" icon="sap-icon://command-line-interfaces">
+                            <VBox class="sapUiSmallMargin">
+                              <Toolbar class="sapUiTinyMarginBottom">
+                                <ObjectStatus
+                                  text="{sandbox>/consoleStatusText}"
+                                  state="{sandbox>/consoleStatusState}"
+                                  icon="{sandbox>/consoleStatusIcon}" />
+                                <ToolbarSpacer />
+                                <Button
+                                  text="{i18n>commonClear}"
+                                  icon="sap-icon://clear-all"
+                                  type="Transparent"
+                                  press=".onClearConsole" />
+                              </Toolbar>
+                              <List
+                                visible="{= ${sandbox>/errors}.length &gt; 0 }"
+                                items="{sandbox>/errors}"
+                                class="sapUiSmallMarginBottom">
+                                <NotificationListItem
+                                  title="{= ${sandbox>line} ? ${i18n>sbErrLinePrefix} + ' (' + ${sandbox>type} + ') ' + ${i18n>sbErrAtLine} + ' ' + ${sandbox>line} : ${i18n>sbErrRuntimePrefix} + ' (' + ${sandbox>type} + ')' }"
+                                  description="{sandbox>message}"
+                                  priority="High"
+                                  showCloseButton="false" />
+                              </List>
+                              <TextArea
+                                id="consoleOutputArea"
+                                value="{sandbox>/outputText}"
+                                editable="false"
+                                width="100%"
+                                rows="{= ${sandbox>/inspectorMaximized} ? 24 : 8 }"
+                                placeholder="{i18n>sbConsolePlaceholder}"
+                                class="openabapConsoleTextArea openabapMonoText" />
+                            </VBox>
+                          </IconTabFilter>
+
+                          <!-- Tab 1B: Clean-Room Educational Screen / Selection Screen / Classical List / Open ALV -->
+                          <IconTabFilter
+                            key="screen"
+                            text="{i18n>sbTabScreen}"
+                            icon="sap-icon://desktop-mobile"
+                            count="{sandbox>/screenBadgeCount}">
+                            <VBox class="sapUiSmallMargin">
+                              <Toolbar class="sapUiTinyMarginBottom">
+                                <core:Icon src="sap-icon://desktop-mobile" class="sapUiTinyMarginEnd" />
+                                <Title
+                                  text="{= ${sandbox>/screenTitlebar} || ${i18n>sbScreenDefaultTitle} }"
+                                  level="H5" />
+                                <ToolbarSpacer />
+                                <ObjectStatus
+                                  visible="{= ${sandbox>/screenPfStatus} !== '' }"
+                                  text="PF-STATUS: {sandbox>/screenPfStatus}"
+                                  state="Information" />
+                                <Button
+                                  visible="{sandbox>/screenHasSelection}"
+                                  text="{i18n>sbScreenBackBtn}"
+                                  icon="sap-icon://nav-back"
+                                  type="Transparent"
+                                  press=".onBackToSelectionScreen" />
+                                <Button
+                                  text="{i18n>sbScreenClassicExBtn}"
+                                  icon="sap-icon://education"
+                                  type="Transparent"
+                                  press=".onOpenClassicScreenExample" />
+                              </Toolbar>
+
+                              <!-- Messages from MESSAGE ... TYPE S/I/W/E -->
+                              <VBox id="screenMessagesContainer" width="100%" class="sapUiTinyMarginBottom" />
+
+                              <!-- Dynamic Selection Screen (PARAMETERS / SELECT-OPTIONS / SELECTION-SCREEN BLOCK) -->
+                              <Panel
+                                visible="{sandbox>/screenWaitingForInput}"
+                                headerText="{i18n>sbSelScreenPanelHeader}"
+                                class="sapUiSmallMarginBottom">
+                                <headerToolbar>
+                                  <OverflowToolbar>
+                                    <Title text="{i18n>sbSelScreenTitle}" level="H5" />
+                                    <ToolbarSpacer />
+                                    <Button
+                                      text="{i18n>btnRunF8}"
+                                      icon="sap-icon://media-play"
+                                      type="Emphasized"
+                                      press=".onSubmitSelectionScreen" />
+                                    <Button
+                                      text="{i18n>sbDebugSelBtn}"
+                                      icon="sap-icon://developer-settings"
+                                      press=".onDebugSelectionScreen" />
+                                  </OverflowToolbar>
+                                </headerToolbar>
+                                <content>
+                                  <VBox id="selectionScreenContainer" width="100%" class="sapUiSmallMargin" />
+                                </content>
+                              </Panel>
+
+                              <!-- Clean-Room Educational Dialog Screen (CALL SCREEN) -->
+                              <VBox id="dynproScreenContainer" width="100%" class="sapUiSmallMarginBottom" />
+
+                              <!-- Classical List Output (WRITE / FORMAT COLOR / ULINE / TOP-OF-PAGE) -->
+                              <Panel
+                                visible="{= ${sandbox>/screenListLines}.length &gt; 0 }"
+                                headerText="{i18n>sbClassicListHeader}"
+                                expandable="true"
+                                expanded="true"
+                                class="sapUiSmallMarginBottom">
+                                <content>
+                                  <VBox id="classicListContainer" width="100%" class="openabapClassicListBox" />
+                                </content>
+                              </Panel>
+
+                              <!-- Open ALV Educational Grid (cl_salv_table / cl_demo_output) -->
+                              <VBox id="alvTablesContainer" width="100%" class="sapUiSmallMarginBottom" />
+
+                              <!-- Empty state helper -->
+                              <MessageStrip
+                                visible="{= !${sandbox>/screenWaitingForInput} &amp;&amp; !${sandbox>/screenHasOutput} }"
+                                text="{i18n>sbScreenEmptyStrip}"
+                                type="Information"
+                                showIcon="true" />
+                            </VBox>
+                          </IconTabFilter>
+
+                          <!-- Tab 2: ABAP Unit Tests -->
+                          <IconTabFilter
+                            key="tests"
+                            text="{i18n>sbTabTests}"
+                            icon="sap-icon://lab"
+                            count="{= ${sandbox>/unitTests}.length &gt; 0 ? String(${sandbox>/unitTests}.length) : '' }">
+                            <VBox class="sapUiSmallMargin">
+                              <Toolbar visible="{= ${sandbox>/unitTests}.length === 0 }">
+                                <Text text="{i18n>sbTestsNoClasses}" />
+                                <ToolbarSpacer />
+                                <Button
+                                  text="{i18n>sbTestsOpenExampleBtn}"
+                                  type="Emphasized"
+                                  press=".onOpenUnitTestExample" />
+                              </Toolbar>
+                              <Table
+                                items="{sandbox>/unitTests}"
+                                noDataText="{i18n>sbTestsNoData}">
+                                <columns>
+                                  <Column width="9rem"><Text text="{i18n>commonStatus}" /></Column>
+                                  <Column><Text text="{i18n>sbTestsColClassMethod}" /></Column>
+                                  <Column width="7rem" hAlign="End"><Text text="{i18n>sbTestsColAssertions}" /></Column>
+                                  <Column width="6rem" hAlign="End"><Text text="{i18n>sbTestsColTime}" /></Column>
+                                  <Column><Text text="{i18n>commonDetail}" /></Column>
+                                </columns>
+                                <items>
+                                  <ColumnListItem>
+                                    <cells>
+                                      <ObjectStatus
+                                        text="{path: 'sandbox>status', formatter: '.formatter.testStatusText'}"
+                                        state="{path: 'sandbox>status', formatter: '.formatter.testStatusState'}"
+                                        icon="{path: 'sandbox>status', formatter: '.formatter.testStatusIcon'}" />
+                                      <Text text="{sandbox>className}=&gt;{sandbox>methodName}" class="openabapMonoText" />
+                                      <Text text="{sandbox>assertions}" class="openabapMonoText" />
+                                      <Text text="{sandbox>durationMs} ms" class="openabapMonoText" />
+                                      <Text text="{= ${sandbox>message} || ${i18n>sbTestsAllPassed} }" />
+                                    </cells>
+                                  </ColumnListItem>
+                                </items>
+                              </Table>
+                            </VBox>
+                          </IconTabFilter>
+
+                          <!-- Tab 3: Clean ABAP Linter -->
+                          <IconTabFilter
+                            key="lint"
+                            text="{i18n>sbTabLint}"
+                            icon="sap-icon://inspect"
+                            count="{= ${sandbox>/lintIssues}.length &gt; 0 ? String(${sandbox>/lintIssues}.length) : '' }">
+                            <VBox class="sapUiSmallMargin">
+                              <Table
+                                items="{sandbox>/lintIssues}"
+                                noDataText="{i18n>sbLintNoData}">
+                                <columns>
+                                  <Column width="8rem"><Text text="{i18n>commonSeverity}" /></Column>
+                                  <Column width="5rem"><Text text="{i18n>commonLine}" /></Column>
+                                  <Column width="9rem"><Text text="{i18n>sbLintColRule}" /></Column>
+                                  <Column><Text text="{i18n>sbLintColFinding}" /></Column>
+                                  <Column><Text text="{i18n>sbLintColRecommendation}" /></Column>
+                                </columns>
+                                <items>
+                                  <ColumnListItem>
+                                    <cells>
+                                      <ObjectStatus
+                                        text="{path: 'sandbox>severity', formatter: '.formatter.lintSeverityText'}"
+                                        state="{path: 'sandbox>severity', formatter: '.formatter.lintSeverityState'}"
+                                        icon="{path: 'sandbox>severity', formatter: '.formatter.lintSeverityIcon'}" />
+                                      <Text text="L{sandbox>line}" class="openabapMonoText" />
+                                      <Text text="{sandbox>ruleId}" class="openabapMonoText" />
+                                      <Text text="{sandbox>message}" />
+                                      <Text text="{sandbox>suggestion}" />
+                                    </cells>
+                                  </ColumnListItem>
+                                </items>
+                              </Table>
+                            </VBox>
+                          </IconTabFilter>
+
+                          <!-- Tab 4: Synthetic SQL Database -->
+                          <IconTabFilter key="sql" text="{i18n>sbTabSql}" icon="sap-icon://database">
+                            <VBox class="sapUiSmallMargin">
+                              <Toolbar class="sapUiTinyMarginBottom">
+                                <SegmentedButton
+                                  selectedKey="{sandbox>/activeSqlTable}"
+                                  selectionChange=".onSqlTableChange">
+                                  <items>
+                                    <SegmentedButtonItem key="zlab_orders" text="zlab_orders" />
+                                    <SegmentedButtonItem key="zlab_products" text="zlab_products" />
+                                    <SegmentedButtonItem key="zlab_customers" text="zlab_customers" />
+                                  </items>
+                                </SegmentedButton>
+                                <ToolbarSpacer />
+                                <Text text="{i18n>sbSqlBannerText}" />
+                              </Toolbar>
+
+                              <Table
+                                visible="{= ${sandbox>/activeSqlTable} === 'zlab_orders' }"
+                                items="{sandbox>/database/zlab_orders}">
+                                <columns>
+                                  <Column><Text text="order_id" /></Column>
+                                  <Column><Text text="customer_id" /></Column>
+                                  <Column><Text text="product_id" /></Column>
+                                  <Column hAlign="End"><Text text="quantity" /></Column>
+                                  <Column hAlign="End"><Text text="net_amount" /></Column>
+                                  <Column><Text text="status" /></Column>
+                                  <Column><Text text="created_on" /></Column>
+                                </columns>
+                                <items>
+                                  <ColumnListItem>
+                                    <cells>
+                                      <Text text="{sandbox>order_id}" class="openabapMonoText" />
+                                      <Text text="{sandbox>customer_id}" class="openabapMonoText" />
+                                      <Text text="{sandbox>product_id}" class="openabapMonoText" />
+                                      <Text text="{sandbox>quantity}" class="openabapMonoText" />
+                                      <Text text="{sandbox>net_amount} {sandbox>currency}" class="openabapMonoText" />
+                                      <Text text="{sandbox>status}" class="openabapMonoText" />
+                                      <Text text="{sandbox>created_on}" class="openabapMonoText" />
+                                    </cells>
+                                  </ColumnListItem>
+                                </items>
+                              </Table>
+
+                              <Table
+                                visible="{= ${sandbox>/activeSqlTable} === 'zlab_products' }"
+                                items="{sandbox>/database/zlab_products}">
+                                <columns>
+                                  <Column><Text text="product_id" /></Column>
+                                  <Column><Text text="sku" /></Column>
+                                  <Column><Text text="name" /></Column>
+                                  <Column><Text text="category" /></Column>
+                                  <Column hAlign="End"><Text text="unit_price" /></Column>
+                                  <Column hAlign="End"><Text text="stock" /></Column>
+                                </columns>
+                                <items>
+                                  <ColumnListItem>
+                                    <cells>
+                                      <Text text="{sandbox>product_id}" class="openabapMonoText" />
+                                      <Text text="{sandbox>sku}" class="openabapMonoText" />
+                                      <Text text="{sandbox>name}" />
+                                      <Text text="{sandbox>category}" class="openabapMonoText" />
+                                      <Text text="{sandbox>unit_price} {sandbox>currency}" class="openabapMonoText" />
+                                      <Text text="{sandbox>stock}" class="openabapMonoText" />
+                                    </cells>
+                                  </ColumnListItem>
+                                </items>
+                              </Table>
+
+                              <Table
+                                visible="{= ${sandbox>/activeSqlTable} === 'zlab_customers' }"
+                                items="{sandbox>/database/zlab_customers}">
+                                <columns>
+                                  <Column><Text text="customer_id" /></Column>
+                                  <Column><Text text="company_name" /></Column>
+                                  <Column><Text text="country" /></Column>
+                                  <Column><Text text="tier" /></Column>
+                                  <Column hAlign="End"><Text text="credit_limit" /></Column>
+                                </columns>
+                                <items>
+                                  <ColumnListItem>
+                                    <cells>
+                                      <Text text="{sandbox>customer_id}" class="openabapMonoText" />
+                                      <Text text="{sandbox>company_name}" />
+                                      <Text text="{sandbox>country}" class="openabapMonoText" />
+                                      <Text text="{sandbox>tier}" class="openabapMonoText" />
+                                      <Text text="{sandbox>credit_limit} EUR" class="openabapMonoText" />
+                                    </cells>
+                                  </ColumnListItem>
+                                </items>
+                              </Table>
+                            </VBox>
+                          </IconTabFilter>
+
+                          <!-- Tab 5: Live REST / OData v4 Client -->
+                          <IconTabFilter key="odata" text="{i18n>sbTabOdata}" icon="sap-icon://chain-link">
+                            <l:Grid defaultSpan="L6 M12 S12" class="sapUiSmallMargin">
+                              <VBox>
+                                <Title text="{i18n>sbOdataGetTitle}" level="H5" class="sapUiTinyMarginBottom" />
+                                <Label text="$filter" />
+                                <Input value="{odata>/filter}" placeholder="status eq 'APPROVED'" />
+                                <HBox class="sapUiTinyMarginTop">
+                                  <VBox width="65%" class="sapUiTinyMarginEnd">
+                                    <Label text="$orderby" />
+                                    <Input value="{odata>/orderby}" />
+                                  </VBox>
+                                  <VBox width="35%">
+                                    <Label text="$top" />
+                                    <Input value="{odata>/top}" type="Number" />
+                                  </VBox>
+                                </HBox>
+                                <HBox class="sapUiTinyMarginTop">
+                                  <Button text="{i18n>sbOdataSendGetBtn}" type="Emphasized" icon="sap-icon://paper-plane" press=".onODataGet" class="sapUiTinyMarginEnd" />
+                                  <Button text="{i18n>sbOdataResetTableBtn}" icon="sap-icon://reset" press=".onODataReset" />
+                                </HBox>
+
+                                <Title text="{i18n>sbOdataPostTitle}" level="H5" class="sapUiSmallMarginTop sapUiTinyMarginBottom" />
+                                <HBox>
+                                  <Input value="{odata>/newOrderId}" placeholder="ORD-2050" width="34%" class="sapUiTinyMarginEnd" />
+                                  <Input value="{odata>/newOrderAmount}" type="Number" placeholder="1850" width="30%" class="sapUiTinyMarginEnd" />
+                                  <Select selectedKey="{odata>/newOrderStatus}" width="36%">
+                                    <core:Item key="APPROVED" text="APPROVED" />
+                                    <core:Item key="PENDING" text="PENDING" />
+                                    <core:Item key="DRAFT" text="DRAFT" />
+                                  </Select>
+                                </HBox>
+                                <Button text="{i18n>sbOdataSendPostBtn}" press=".onODataPost" class="sapUiTinyMarginTop" />
+                              </VBox>
+
+                              <VBox>
+                                <Toolbar>
+                                  <Text text="{i18n>sbOdataJsonTitle}" />
+                                  <ToolbarSpacer />
+                                  <Text text="{odata>/httpStatus}" class="openabapMonoText" />
+                                </Toolbar>
+                                <TextArea
+                                  value="{odata>/responseJson}"
+                                  editable="false"
+                                  width="100%"
+                                  rows="{= ${sandbox>/inspectorMaximized} ? 22 : 10 }"
+                                  class="openabapMonoText" />
+                              </VBox>
+                            </l:Grid>
+                          </IconTabFilter>
+
+                          <!-- Tab 6: Interactive Step-by-Step /h ABAP Debugger & Variable Inspector -->
+                          <IconTabFilter
+                            key="debugger"
+                            text="{i18n>sbTabDebugger}"
+                            icon="sap-icon://developer-settings"
+                            count="{= ${sandbox>/debugActive} ? ('L' + ${sandbox>/debugCurrentLine}) : (${sandbox>/breakpoints}.length &gt; 0 ? String(${sandbox>/breakpoints}.length) : '') }">
+                            <VBox class="sapUiSmallMargin">
+                              <!-- Step-by-Step /h Debugger Controls (F5 / F6 / F7 / F8) -->
+                              <OverflowToolbar class="sapUiTinyMarginBottom openabapDebugToolbar">
+                                <ObjectStatus
+                                  text="{= ${sandbox>/debugActive} ? (${i18n>sbDbgPausedAt} + ' ' + ${sandbox>/debugCurrentLine} + ' (' + ${i18n>sbDbgStepLabel} + ' ' + (${sandbox>/debugStepIndex} + 1) + '/' + ${sandbox>/debugTotalSteps} + ')') : (${sandbox>/debugArmed} ? ${i18n>sbDbgArmedText} : ${i18n>sbDbgReadyText}) }"
+                                  state="{= ${sandbox>/debugActive} ? 'Warning' : (${sandbox>/debugArmed} ? 'Information' : 'None') }"
+                                  icon="sap-icon://developer-settings" />
+                                <ToolbarSeparator />
+                                <Button
+                                  text="{i18n>sbDbgF5Btn}"
+                                  tooltip="{i18n>sbDbgF5Tooltip}"
+                                  icon="sap-icon://step"
+                                  type="Emphasized"
+                                  enabled="{sandbox>/debugActive}"
+                                  press=".onDebugStepInto" />
+                                <Button
+                                  text="{i18n>sbDbgF6Btn}"
+                                  tooltip="{i18n>sbDbgF6Tooltip}"
+                                  icon="sap-icon://media-forward"
+                                  enabled="{sandbox>/debugActive}"
+                                  press=".onDebugStepOver" />
+                                <Button
+                                  text="{i18n>sbDbgF7Btn}"
+                                  tooltip="{i18n>sbDbgF7Tooltip}"
+                                  icon="sap-icon://undo"
+                                  enabled="{sandbox>/debugActive}"
+                                  press=".onDebugStepOut" />
+                                <Button
+                                  text="{i18n>sbDbgF8Btn}"
+                                  tooltip="{i18n>sbDbgF8Tooltip}"
+                                  icon="sap-icon://media-play"
+                                  type="Accept"
+                                  enabled="{sandbox>/debugActive}"
+                                  press=".onDebugContinue" />
+                                <Button
+                                  text="{i18n>sbDbgBackBtn}"
+                                  tooltip="{i18n>sbDbgBackTooltip}"
+                                  icon="sap-icon://media-rewind"
+                                  enabled="{= ${sandbox>/debugActive} &amp;&amp; ${sandbox>/debugStepIndex} &gt; 0 }"
+                                  press=".onDebugStepBack" />
+                                <Button
+                                  text="{i18n>sbDbgStopBtn}"
+                                  tooltip="{i18n>sbDbgStopTooltip}"
+                                  icon="sap-icon://stop"
+                                  type="Reject"
+                                  enabled="{sandbox>/debugActive}"
+                                  press=".onDebugStop" />
+                                <ToolbarSpacer />
+                                <Button
+                                  text="{i18n>sbDbgWorkshopBtn}"
+                                  icon="sap-icon://education"
+                                  type="Transparent"
+                                  press=".onOpenDebugExample" />
+                              </OverflowToolbar>
+
+                              <!-- Active Statement & SY Structure Bar -->
+                              <Toolbar visible="{sandbox>/debugActive}" design="Info" class="sapUiTinyMarginBottom">
+                                <Text text="{sandbox>/debugCurrentEvent}" class="openabapMonoText sapUiTinyMarginEnd" />
+                                <Text text="→  {sandbox>/debugCurrentStatement}" class="openabapMonoText" />
+                                <ToolbarSpacer />
+                                <Text
+                                  text="SY-SUBRC={sandbox>/debugSy/subrc} · SY-TABIX={sandbox>/debugSy/tabix} · SY-INDEX={sandbox>/debugSy/index} · SY-DBCNT={sandbox>/debugSy/dbcnt} · SY-UCOMM={= ${sandbox>/debugSy/ucomm} || '-' }"
+                                  class="openabapMonoText" />
+                              </Toolbar>
+
+                              <!-- Manual Breakpoints Management -->
+                              <Toolbar class="sapUiTinyMarginBottom">
+                                <Text text="Breakpoints:" class="sapUiTinyMarginEnd" />
+                                <Input
+                                  value="{sandbox>/newBreakpointLine}"
+                                  type="Number"
+                                  placeholder="{i18n>sbDbgBpLinePlaceholder}"
+                                  width="6.5rem"
+                                  submit=".onAddBreakpointLine" />
+                                <Button
+                                  text="{i18n>sbDbgAddBpBtn}"
+                                  icon="sap-icon://add"
+                                  press=".onAddBreakpointLine" />
+                                <Button
+                                  text="{i18n>sbDbgClearBpBtn}"
+                                  icon="sap-icon://clear-all"
+                                  type="Transparent"
+                                  enabled="{= ${sandbox>/breakpointLines}.length &gt; 0 }"
+                                  press=".onClearBreakpoints" />
+                                <ToolbarSpacer />
+                                <Text text="{sandbox>/breakpointLinesText}" class="openabapMonoText" />
+                              </Toolbar>
+
+                              <!-- Debugger Desktop: Call Stack + Variables + Progressive Console -->
+                              <l:Grid defaultSpan="L4 M12 S12" class="sapUiTinyMarginTop">
+                                <!-- Left: Call Stack & Progressive Console -->
+                                <VBox>
+                                  <layoutData>
+                                    <l:GridData span="L4 M12 S12" />
+                                  </layoutData>
+                                  <Panel headerText="{i18n>sbCallStackHeader}" class="sapUiTinyMarginBottom">
+                                    <content>
+                                      <Table
+                                        items="{sandbox>/debugCallStack}"
+                                        noDataText="{i18n>sbCallStackNoData}">
+                                        <columns>
+                                          <Column width="3.2rem"><Text text="#" /></Column>
+                                          <Column width="5.2rem"><Text text="{i18n>commonType}" /></Column>
+                                          <Column><Text text="{i18n>sbCallStackColFrame}" /></Column>
+                                          <Column width="4rem" hAlign="End"><Text text="{i18n>commonLineShort}" /></Column>
+                                        </columns>
+                                        <items>
+                                          <ColumnListItem>
+                                            <cells>
+                                              <Text text="{sandbox>index}" class="openabapMonoText" />
+                                              <ObjectStatus text="{sandbox>kind}" state="Information" />
+                                              <Text text="{sandbox>label}" class="openabapMonoText" />
+                                              <Text text="L{sandbox>line}" class="openabapMonoText" />
+                                            </cells>
+                                          </ColumnListItem>
+                                        </items>
+                                      </Table>
+                                    </content>
+                                  </Panel>
+
+                                  <Panel
+                                    headerText="{i18n>sbProgConsoleHeader}"
+                                    visible="{sandbox>/debugActive}">
+                                    <content>
+                                      <TextArea
+                                        value="{sandbox>/debugConsolePreview}"
+                                        editable="false"
+                                        width="100%"
+                                        rows="5"
+                                        placeholder="{i18n>sbProgConsolePlaceholder}"
+                                        class="openabapMonoText" />
+                                    </content>
+                                  </Panel>
+                                </VBox>
+
+                                <!-- Right: Live Local & Global Variables + Internal Table Inspector -->
+                                <VBox>
+                                  <layoutData>
+                                    <l:GridData span="L8 M12 S12" />
+                                  </layoutData>
+                                  <Panel headerText="{i18n>sbVarInspectorHeader}">
+                                    <headerToolbar>
+                                      <OverflowToolbar>
+                                        <Title text="{i18n>sbVarMemoryTitle}" level="H5" />
+                                        <ToolbarSpacer />
+                                        <SegmentedButton
+                                          selectedKey="{sandbox>/debugVarScope}"
+                                          selectionChange=".onDebugVarScopeChange">
+                                          <items>
+                                            <SegmentedButtonItem key="all" text="{i18n>sbScopeAllLong}" />
+                                            <SegmentedButtonItem key="local" text="{i18n>sbScopeLocalLong}" />
+                                            <SegmentedButtonItem key="global" text="{i18n>sbScopeGlobalLong}" />
+                                          </items>
+                                        </SegmentedButton>
+                                      </OverflowToolbar>
+                                    </headerToolbar>
+                                    <content>
+                                      <Table
+                                        items="{sandbox>/variables}"
+                                        noDataText="{i18n>sbVarNoData}">
+                                        <columns>
+                                          <Column width="12rem"><Text text="{i18n>sbVarColName}" /></Column>
+                                          <Column width="13rem"><Text text="{i18n>sbVarColType}" /></Column>
+                                          <Column><Text text="{i18n>sbVarColValue}" /></Column>
+                                          <Column width="7rem" hAlign="End"><Text text="{i18n>commonDetail}" /></Column>
+                                        </columns>
+                                        <items>
+                                          <ColumnListItem>
+                                            <cells>
+                                              <Text text="{sandbox>name}" class="openabapMonoText" />
+                                              <ObjectStatus text="{sandbox>abapType}" state="Information" />
+                                              <Text text="{sandbox>valuePreview}" class="openabapMonoText" />
+                                               <Button
+                                                text="{i18n>sbInspectBtn}"
+                                                icon="{= (!!${sandbox>tableRows} &amp;&amp; ${sandbox>tableRows}.length &gt; 0) ? 'sap-icon://table-view' : 'sap-icon://inspect' }"
+                                                type="Transparent"
+                                                press=".onInspectVariableDetail" />
+                                            </cells>
+                                          </ColumnListItem>
+                                        </items>
+                                      </Table>
+                                    </content>
+                                  </Panel>
+                                </VBox>
+                              </l:Grid>
+                            </VBox>
+                          </IconTabFilter>
+
+                          <IconTabFilter
+                            key="trace"
+                            icon="sap-icon://performance"
+                            text="{i18n>sbTabTrace}"
+                            count="{sandbox>/traceBadgeCount}">
+                            <VBox class="sapUiSmallMargin">
+                              <MessageStrip
+                                text="{sandbox>/traceSummaryText}"
+                                type="Information"
+                                showIcon="true"
+                                class="sapUiTinyMarginBottom" />
+
+                              <l:Grid defaultSpan="XL6 L6 M12 S12" hSpacing="1" vSpacing="1" containerQuery="true">
+                                <Panel headerText="{i18n>sbTraceSqlHeader}" expandable="false">
+                                  <content>
+                                    <Table
+                                      items="{sandbox>/sqlTrace}"
+                                      noDataText="{i18n>sbTraceSqlNoData}">
+                                      <columns>
+                                        <Column width="4rem"><Text text="{i18n>commonLineShort}" /></Column>
+                                        <Column width="6rem"><Text text="{i18n>sbTraceColOp}" /></Column>
+                                        <Column width="9rem"><Text text="{i18n>sbTraceColTable}" /></Column>
+                                        <Column width="4.5rem" hAlign="End"><Text text="{i18n>commonRows}" /></Column>
+                                        <Column width="5rem" hAlign="End"><Text text="ms" /></Column>
+                                        <Column width="4.5rem" hAlign="End"><Text text="RC" /></Column>
+                                        <Column><Text text="{i18n>sbTraceColStmt}" /></Column>
+                                      </columns>
+                                      <items>
+                                        <ColumnListItem>
+                                          <cells>
+                                            <Text text="{sandbox>line}" class="openabapMonoText" />
+                                            <ObjectStatus
+                                              text="{sandbox>operation}"
+                                              state="{= ${sandbox>operation} === 'EML' ? 'Success' : (${sandbox>operation} === 'DELETE' || ${sandbox>operation} === 'ROLLBACK' ? 'Warning' : 'Information') }" />
+                                            <Text text="{sandbox>tableName}" class="openabapMonoText" />
+                                            <Text text="{sandbox>rowsAffected}" class="openabapMonoText" />
+                                            <Text text="{sandbox>durationMs}" class="openabapMonoText" />
+                                            <ObjectStatus
+                                              text="{sandbox>sySubrc}"
+                                              state="{= ${sandbox>sySubrc} === 0 ? 'Success' : 'Warning' }" />
+                                            <Text text="{sandbox>preview}" class="openabapMonoText" maxLines="2" />
+                                          </cells>
+                                        </ColumnListItem>
+                                      </items>
+                                    </Table>
+                                  </content>
+                                </Panel>
+
+                                <VBox>
+                                  <Panel headerText="{i18n>sbTraceSatHeader}" expandable="false" class="sapUiSmallMarginBottom">
+                                    <content>
+                                      <Table
+                                        items="{sandbox>/profilerEntries}"
+                                        noDataText="{i18n>sbTraceSatNoData}">
+                                        <columns>
+                                          <Column><Text text="{i18n>sbTraceColUnit}" /></Column>
+                                          <Column width="6rem"><Text text="{i18n>commonType}" /></Column>
+                                          <Column width="4.5rem" hAlign="End"><Text text="{i18n>commonCallsShort}" /></Column>
+                                          <Column width="5rem" hAlign="End"><Text text="{i18n>commonSteps}" /></Column>
+                                          <Column width="5.5rem" hAlign="End"><Text text="ms" /></Column>
+                                          <Column width="5rem" hAlign="End"><Text text="%" /></Column>
+                                        </columns>
+                                        <items>
+                                          <ColumnListItem>
+                                            <cells>
+                                              <Text text="{sandbox>unit}" class="openabapMonoText" />
+                                              <ObjectStatus text="{sandbox>kind}" state="Information" />
+                                              <Text text="{sandbox>calls}" class="openabapMonoText" />
+                                              <Text text="{sandbox>steps}" class="openabapMonoText" />
+                                              <Text text="{sandbox>totalMs}" class="openabapMonoText" />
+                                              <ObjectNumber number="{sandbox>pct}" unit="%" state="{= ${sandbox>pct} &gt; 50 ? 'Warning' : 'None' }" />
+                                            </cells>
+                                          </ColumnListItem>
+                                        </items>
+                                      </Table>
+                                    </content>
+                                  </Panel>
+
+                                  <Panel headerText="{i18n>sbTraceSu53Header}" expandable="false">
+                                    <content>
+                                      <Table
+                                        items="{sandbox>/authTrace}"
+                                        noDataText="{i18n>sbTraceSu53NoData}">
+                                        <columns>
+                                          <Column width="4rem"><Text text="{i18n>commonLineShort}" /></Column>
+                                          <Column width="8rem"><Text text="{i18n>commonObject}" /></Column>
+                                          <Column width="9rem"><Text text="{i18n>commonFields}" /></Column>
+                                          <Column width="5rem"><Text text="{i18n>commonStatus}" /></Column>
+                                          <Column><Text text="{i18n>sbTraceSu53ColDetail}" /></Column>
+                                        </columns>
+                                        <items>
+                                          <ColumnListItem>
+                                            <cells>
+                                              <Text text="{sandbox>line}" class="openabapMonoText" />
+                                              <Text text="{sandbox>objectName}" class="openabapMonoText" />
+                                              <Text text="{sandbox>checkedFields}" class="openabapMonoText" />
+                                              <ObjectStatus
+                                                text="{sandbox>status}"
+                                                state="{= ${sandbox>status} === 'OK' ? 'Success' : 'Error' }" />
+                                              <Text text="{sandbox>reason}" />
+                                            </cells>
+                                          </ColumnListItem>
+                                        </items>
+                                      </Table>
+                                    </content>
+                                  </Panel>
+                                </VBox>
+                              </l:Grid>
+                            </VBox>
+                          </IconTabFilter>
+                        </items>
+                      </IconTabBar>
+                        </items>
+                      </VBox>
+                    </content>
+                  </Page>
+                </l:contentAreas>
+              </l:Splitter>
+
+              <!-- Right-Hand Real-Time Memory Variables & Breakpoint Side Panel -->
+              <Page
+                id="memorySidePanelPage"
+                title="{i18n>sbMemSideTitle}"
+                enableScrolling="true"
+                visible="{= !${sandbox>/inspectorMaximized} &amp;&amp; ${sandbox>/memoryPanelOpen} }"
+                class="openabapMemorySidePanel">
+                <layoutData>
+                  <l:SplitterLayoutData id="memorySplitterLayoutData" size="370px" minSize="285" />
+                </layoutData>
+                <headerContent>
+                  <ObjectStatus
+                    text="{= ${sandbox>/debugActive} ? ${i18n>sbMemStatusPaused} + ' L' + ${sandbox>/debugCurrentLine} : ${i18n>sbMemStatusLive} }"
+                    state="{= ${sandbox>/debugActive} ? 'Warning' : 'Success' }"
+                    icon="{= ${sandbox>/debugActive} ? 'sap-icon://pause' : 'sap-icon://sys-enter-2' }" />
+                  <Link
+                    text="{i18n>sbMemTabLink}"
+                    href="{sandbox>/popoutMemoryUrl}"
+                    target="_blank"
+                    emphasized="true"
+                    press=".onBeforePopoutLinkPress"
+                    tooltip="{i18n>sbMemTabTooltip}"
+                    class="sapUiTinyMarginBegin" />
+                  <Button
+                    icon="sap-icon://decline"
+                    tooltip="{i18n>sbMemHideTooltip}"
+                    type="Transparent"
+                    press=".onToggleMemoryPanel" />
+                </headerContent>
+                <subHeader>
+                  <OverflowToolbar design="Info">
+                    <Button
+                      text="F5"
+                      tooltip="{i18n>sbMemF5Tooltip}"
+                      icon="sap-icon://step"
+                      type="Emphasized"
+                      enabled="{sandbox>/debugActive}"
+                      press=".onDebugStepInto" />
+                    <Button
+                      text="F6"
+                      tooltip="{i18n>sbMemF6Tooltip}"
+                      icon="sap-icon://media-forward"
+                      enabled="{sandbox>/debugActive}"
+                      press=".onDebugStepOver" />
+                    <Button
+                      text="F7"
+                      tooltip="{i18n>sbMemF7Tooltip}"
+                      icon="sap-icon://nav-back"
+                      enabled="{sandbox>/debugActive}"
+                      press=".onDebugStepOut" />
+                    <Button
+                      text="{= ${sandbox>/debugActive} ? ${i18n>sbMemF8ContinueShort} : ${i18n>btnRunF8} }"
+                      tooltip="{i18n>sbMemF8Tooltip}"
+                      icon="sap-icon://media-play"
+                      type="Accept"
+                      press=".onMemoryPanelRunOrContinue" />
+                    <Button
+                      icon="sap-icon://stop"
+                      tooltip="{i18n>sbDbgStopTooltip}"
+                      type="Reject"
+                      visible="{sandbox>/debugActive}"
+                      press=".onDebugStop" />
+                  </OverflowToolbar>
+                </subHeader>
+                <content>
+                  <VBox class="sapUiTinyMargin">
+                    <!-- Active Breakpoint / Step Banner when paused -->
+                    <MessageStrip
+                      visible="{sandbox>/debugActive}"
+                      text="{i18n>sbMemPausedPrefix} L{sandbox>/debugCurrentLine} ({i18n>sbDbgStepLabel} {sandbox>/debugStepIndex}/{sandbox>/debugTotalSteps} · {sandbox>/debugCurrentEvent}): {sandbox>/debugCurrentStatement}"
+                      type="Warning"
+                      showIcon="true"
+                      class="sapUiTinyMarginBottom openabapMonoText" />
+
+                    <!-- Live System Variables (SY-*) Bar -->
+                    <Toolbar design="Solid" class="sapUiTinyMarginBottom">
+                      <Text text="SY:" class="openabapMonoText" />
+                      <ObjectStatus
+                        text="subrc={= ${sandbox>/debugActive} ? ${sandbox>/debugSy/subrc} : ${sandbox>/sySubrc} }"
+                        state="{= (${sandbox>/debugActive} ? ${sandbox>/debugSy/subrc} : ${sandbox>/sySubrc}) === 0 ? 'Success' : 'Warning' }" />
+                      <ObjectStatus
+                        text="tabix={sandbox>/debugSy/tabix}"
+                        state="Information" />
+                      <ObjectStatus
+                        text="index={sandbox>/debugSy/index}"
+                        state="Information" />
+                      <ObjectStatus
+                        text="dbcnt={= ${sandbox>/debugActive} ? ${sandbox>/debugSy/dbcnt} : ${sandbox>/syDbcnt} }"
+                        state="None" />
+                    </Toolbar>
+
+                    <!-- Real-Time Memory Variables Inspector -->
+                    <Panel
+                      expandable="false"
+                      class="sapUiTinyMarginBottom">
+                      <headerToolbar>
+                        <OverflowToolbar>
+                          <Title text="{i18n>sbMemVarStateTitle} ({= ${sandbox>/filteredVariables}.length })" level="H5" />
+                          <ToolbarSpacer />
+                          <SegmentedButton
+                            selectedKey="{sandbox>/debugVarScope}"
+                            selectionChange=".onDebugVarScopeChange">
+                            <items>
+                              <SegmentedButtonItem key="all" text="{i18n>sbScopeAllShort}" />
+                              <SegmentedButtonItem key="local" text="{i18n>sbScopeLocalShort}" />
+                              <SegmentedButtonItem key="global" text="{i18n>sbScopeGlobalShort}" />
+                            </items>
+                          </SegmentedButton>
+                        </OverflowToolbar>
+                      </headerToolbar>
+                      <content>
+                        <VBox>
+                          <SearchField
+                            value="{sandbox>/memorySearchQuery}"
+                            liveChange=".onMemoryVarSearch"
+                            search=".onMemoryVarSearch"
+                            placeholder="{i18n>sbMemSearchPlaceholder}"
+                            width="100%"
+                            class="sapUiTinyMarginBottom" />
+                          <Table
+                            id="sideMemoryVariablesTable"
+                            items="{sandbox>/filteredVariables}"
+                            growing="true"
+                            growingThreshold="30"
+                            noDataText="{i18n>sbMemVarNoData}">
+                            <columns>
+                              <Column width="8.5rem"><Text text="{i18n>sbMemColVarType}" /></Column>
+                              <Column><Text text="{i18n>sbMemColValue}" /></Column>
+                              <Column width="2.8rem" hAlign="End"><Text text="{i18n>commonView}" /></Column>
+                            </columns>
+                            <items>
+                              <ColumnListItem type="Active" press=".onInspectVariableDetail">
+                                <cells>
+                                  <VBox>
+                                    <Text text="{sandbox>name}" class="openabapMonoText" />
+                                    <ObjectStatus text="{sandbox>abapType}" state="Information" />
+                                  </VBox>
+                                  <Text text="{sandbox>valuePreview}" maxLines="3" class="openabapMonoText" />
+                                  <Button
+                                    icon="{= (!!${sandbox>tableRows} &amp;&amp; ${sandbox>tableRows}.length &gt; 0) ? 'sap-icon://table-view' : 'sap-icon://inspect' }"
+                                    tooltip="{i18n>sbMemInspectTooltip}"
+                                    type="Transparent"
+                                    press=".onInspectVariableDetail" />
+                                </cells>
+                              </ColumnListItem>
+                            </items>
+                          </Table>
+                        </VBox>
+                      </content>
+                    </Panel>
+
+                    <!-- Editor Breakpoints Panel -->
+                    <Panel
+                      headerText="{i18n>sbMemBpPanelTitle} ({= ${sandbox>/activeBreakpointItems}.length })"
+                      expandable="true"
+                      expanded="true"
+                      class="sapUiTinyMarginBottom">
+                      <content>
+                        <VBox>
+                          <OverflowToolbar design="Transparent" class="sapUiTinyMarginBottom">
+                            <Button
+                              text="{= ${sandbox>/cursorLineHasBp} ? ${i18n>sbMemBpRemovePrefix} + ' L' + ${sandbox>/cursorLine} : ${i18n>sbMemBpAddPrefix} + ' L' + ${sandbox>/cursorLine} }"
+                              tooltip="{i18n>sbMemBpToggleTooltip}"
+                              icon="sap-icon://status-negative"
+                              type="{= ${sandbox>/cursorLineHasBp} ? 'Reject' : 'Emphasized' }"
+                              press=".onToggleBreakpointAtCursor" />
+                            <Input
+                              value="{sandbox>/newBreakpointLine}"
+                              placeholder="{i18n>commonLine}"
+                              width="4.2rem"
+                              submit=".onAddBreakpointLine"
+                              class="openabapMonoText" />
+                            <Button
+                              text="{i18n>sbMemBpAddLineBtn}"
+                              tooltip="{i18n>sbMemBpAddLineTooltip}"
+                              press=".onAddBreakpointLine" />
+                            <ToolbarSpacer />
+                            <Button
+                              icon="sap-icon://clear-all"
+                              tooltip="{i18n>editBpClear}"
+                              type="Transparent"
+                              enabled="{= ${sandbox>/breakpointLines}.length &gt; 0 }"
+                              press=".onClearBreakpoints" />
+                          </OverflowToolbar>
+                          <List
+                            items="{sandbox>/activeBreakpointItems}"
+                            noDataText="{i18n>sbMemBpNoData}">
+                            <CustomListItem type="Active" press=".onJumpToBreakpointLine">
+                              <HBox alignItems="Center" justifyContent="SpaceBetween" class="sapUiTinyMargin">
+                                <VBox>
+                                  <HBox alignItems="Center">
+                                    <ObjectStatus
+                                      text="L{sandbox>line}"
+                                      state="Error"
+                                      icon="sap-icon://status-negative"
+                                      class="sapUiTinyMarginEnd" />
+                                    <ObjectStatus
+                                      text="{sandbox>badge}"
+                                      state="{= ${sandbox>type} === 'manual' ? 'Warning' : 'Information' }" />
+                                  </HBox>
+                                  <Text text="{sandbox>codePreview}" maxLines="1" class="openabapMonoText" />
+                                </VBox>
+                                <Button
+                                  icon="sap-icon://decline"
+                                  tooltip="{i18n>sbMemBpRemoveItemTooltip}"
+                                  type="Transparent"
+                                  visible="{= ${sandbox>type} === 'manual' }"
+                                  press=".onRemoveBreakpointItem" />
+                              </HBox>
+                            </CustomListItem>
+                          </List>
+                        </VBox>
+                      </content>
+                    </Panel>
+
+                    <!-- Live Call Stack in Side Panel -->
+                    <Panel
+                      headerText="{i18n>sbCallStackHeader}"
+                      expandable="true"
+                      expanded="true"
+                      visible="{sandbox>/debugActive}">
+                      <content>
+                        <List
+                          items="{sandbox>/debugCallStack}"
+                          noDataText="{i18n>sbCallStackRootNoData}">
+                          <StandardListItem
+                            title="#{sandbox>index} [{sandbox>kind}] {sandbox>label}"
+                            info="L{sandbox>line}"
+                            infoState="Information"
+                            icon="sap-icon://process" />
+                        </List>
+                      </content>
+                    </Panel>
+                  </VBox>
+                </content>
+              </Page>
+            </l:contentAreas>
+          </l:Splitter>
+        </items>
+      </VBox>
+    </content>
+  </Page>
+</mvc:View>

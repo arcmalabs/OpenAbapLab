@@ -1,0 +1,752 @@
+<mvc:View
+  controllerName="openabap.lab.controller.Workbench"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+  xmlns:l="sap.ui.layout"
+  xmlns:ce="sap.ui.codeeditor"
+  xmlns:core="sap.ui.core"
+  height="100%">
+  <Page
+    title="{i18n>wbPageTitle}"
+    enableScrolling="true">
+    <headerContent>
+      <Link
+        text="{i18n>wbOpenTab}"
+        href="{ui>/activeAuxTabUrl}"
+        target="_blank"
+        emphasized="true"
+        tooltip="{i18n>wbOpenTabTooltip}"
+        class="sapUiTinyMarginBegin sapUiTinyMarginEnd" />
+      <Button
+        text="{i18n>wbResetBtn}"
+        icon="sap-icon://reset"
+        press=".onResetWorkbench" />
+    </headerContent>
+    <content>
+      <VBox class="sapUiSmallMargin">
+        <MessageStrip
+          visible="{= ${workbench>/statusMessage} !== '' }"
+          text="{workbench>/statusMessage}"
+          type="{workbench>/statusType}"
+          showIcon="true"
+          showCloseButton="true"
+          close=".onCloseStatusMessage"
+          class="sapUiSmallMarginBottom" />
+
+        <IconTabBar
+          id="workbenchTabBar"
+          selectedKey="{workbench>/activeTab}"
+          select=".onSelectWorkbenchTab"
+          stretchContentHeight="false"
+          expandable="false">
+          <items>
+            <!-- TAB 1: Open Data Dictionary (DDIC + SE16N Data Browser) -->
+            <IconTabFilter key="ddic" text="{i18n>wbTabDdic}" icon="sap-icon://database">
+              <l:Grid defaultSpan="L4 M12 S12" class="sapUiSmallMarginTop">
+                <!-- Left column: DDIC Table Catalog -->
+                <Panel headerText="{i18n>wbDdicPanelHeader}">
+                  <headerToolbar>
+                    <OverflowToolbar>
+                      <Title text="{i18n>wbDdicTitle}" level="H5" />
+                      <ToolbarSpacer />
+                      <Button
+                        text="{i18n>wbDdicNewTableBtn}"
+                        type="Emphasized"
+                        icon="sap-icon://add"
+                        press=".onOpenCreateTableDialog" />
+                    </OverflowToolbar>
+                  </headerToolbar>
+                  <content>
+                    <List
+                      id="ddicTableList"
+                      mode="SingleSelectMaster"
+                      items="{workbench>/ddicTables}"
+                      selectionChange=".onSelectDdicTable"
+                      itemPress=".onSelectDdicTable">
+                      <StandardListItem
+                        type="Active"
+                        title="{workbench>name}"
+                        description="{workbench>description}"
+                        info="{workbench>packageName}"
+                        icon="sap-icon://table-view" />
+                    </List>
+                  </content>
+                </Panel>
+
+                <!-- Right column: Field Structure + Live SE16N Data Browser -->
+                <VBox>
+                  <layoutData>
+                    <l:GridData span="L8 M12 S12" />
+                  </layoutData>
+                  <Panel class="sapUiSmallMarginBottom">
+                    <headerToolbar>
+                      <OverflowToolbar>
+                        <Title text="{i18n>wbDdicStructPrefix} {workbench>/selectedTable/name}" level="H5" class="openabapMonoText" />
+                        <ToolbarSpacer />
+                        <Text text="{i18n>wbDdicPackagePrefix} {workbench>/selectedTable/packageName}" class="openabapMonoText sapUiTinyMarginEnd" />
+                        <Button
+                          text="{i18n>wbDdicTestSelectBtn}"
+                          icon="sap-icon://syntax"
+                          press=".onOpenTableInSandbox" />
+                      </OverflowToolbar>
+                    </headerToolbar>
+                    <content>
+                      <Table items="{workbench>/selectedTable/fields}" noDataText="{i18n>wbDdicSelectTableNoData}">
+                        <columns>
+                          <Column><Text text="{i18n>wbDdicColField}" /></Column>
+                          <Column width="7rem"><Text text="{i18n>commonType}" /></Column>
+                          <Column width="5rem" hAlign="End"><Text text="{i18n>commonLengthShort}" /></Column>
+                          <Column width="5rem"><Text text="{i18n>wbDdicColKey}" /></Column>
+                          <Column><Text text="{i18n>commonDescription}" /></Column>
+                        </columns>
+                        <items>
+                          <ColumnListItem>
+                            <cells>
+                              <Text text="{workbench>name}" class="openabapMonoText" />
+                              <Text text="{workbench>dataType}" class="openabapMonoText" />
+                              <Text text="{workbench>length}" class="openabapMonoText" />
+                              <ObjectStatus
+                                text="{= ${workbench>isKey} ? 'PK' : '' }"
+                                state="{= ${workbench>isKey} ? 'Information' : 'None' }" />
+                              <Text text="{workbench>description}" />
+                            </cells>
+                          </ColumnListItem>
+                        </items>
+                      </Table>
+                    </content>
+                  </Panel>
+
+                  <Panel>
+                    <headerToolbar>
+                      <OverflowToolbar>
+                        <Title text="{i18n>wbDdicDataViewerPrefix} {workbench>/selectedTable/name}" level="H5" />
+                        <ToolbarSpacer />
+                        <Button
+                          text="{i18n>wbDdicAddRowBtn}"
+                          type="Emphasized"
+                          icon="sap-icon://add-document"
+                          press=".onOpenAddRowDialog" />
+                      </OverflowToolbar>
+                    </headerToolbar>
+                    <content>
+                      <Table
+                        id="ddicDataBrowserTable"
+                        noDataText="{i18n>wbDdicDataViewerNoData}" />
+                    </content>
+                  </Panel>
+                </VBox>
+              </l:Grid>
+            </IconTabFilter>
+
+            <!-- TAB 2: Open CDS View Entities (DDLS) -->
+            <IconTabFilter key="cds" text="{i18n>wbTabCds}" icon="sap-icon://sys-find">
+              <l:Grid defaultSpan="L4 M12 S12" class="sapUiSmallMarginTop">
+                <Panel>
+                  <headerToolbar>
+                    <OverflowToolbar>
+                      <Title text="{i18n>wbCdsActiveTitle}" level="H5" />
+                      <ToolbarSpacer />
+                      <Button text="{i18n>wbCdsNewBtn}" icon="sap-icon://add" press=".onNewCdsTemplate" />
+                    </OverflowToolbar>
+                  </headerToolbar>
+                  <content>
+                    <List
+                      id="cdsViewList"
+                      mode="SingleSelectMaster"
+                      items="{workbench>/cdsViews}"
+                      selectionChange=".onSelectCdsView"
+                      itemPress=".onSelectCdsView">
+                      <StandardListItem
+                        type="Active"
+                        title="{workbench>name}"
+                        description="{workbench>title}"
+                        info="{workbench>packageName}"
+                        icon="sap-icon://clinical-order" />
+                    </List>
+                  </content>
+                </Panel>
+
+                <VBox>
+                  <layoutData>
+                    <l:GridData span="L8 M12 S12" />
+                  </layoutData>
+                  <Panel class="openabapEditorPanel sapUiSmallMarginBottom">
+                    <headerToolbar>
+                      <OverflowToolbar>
+                        <Title text="{i18n>wbCdsEditorPrefix} {workbench>/selectedCdsName}" level="H5" class="openabapMonoText" />
+                        <ToolbarSpacer />
+                        <Button
+                          text="{i18n>wbCdsActivatePreviewBtn}"
+                          type="Emphasized"
+                          icon="sap-icon://media-play"
+                          press=".onActivateCdsView" />
+                        <Button
+                          text="{i18n>wbCdsQuerySandboxBtn}"
+                          icon="sap-icon://syntax"
+                          press=".onOpenCdsInSandbox" />
+                      </OverflowToolbar>
+                    </headerToolbar>
+                    <content>
+                      <ce:CodeEditor
+                        id="cdsCodeEditor"
+                        type="sql"
+                        value="{path: 'workbench>/cdsEditorCode', mode: 'OneWay'}"
+                        height="260px"
+                        width="100%"
+                        lineNumbers="true"
+                        syntaxHints="false"
+                        colorTheme="{ui>/editorTheme}"
+                        liveChange=".onCdsCodeLiveChange"
+                        class="openabapCodeEditorBox" />
+                    </content>
+                  </Panel>
+
+                  <Panel>
+                    <headerToolbar>
+                      <OverflowToolbar>
+                        <Title text="{i18n>wbCdsPreviewPrefix} ({workbench>/cdsPreviewCount} {i18n>wbCdsRowsUnit} · {workbench>/cdsPreviewDurationMs} ms)" level="H5" />
+                      </OverflowToolbar>
+                    </headerToolbar>
+                    <content>
+                      <Table
+                        id="cdsPreviewTable"
+                        noDataText="{i18n>wbCdsPreviewNoData}" />
+                    </content>
+                  </Panel>
+                </VBox>
+              </l:Grid>
+            </IconTabFilter>
+
+            <!-- TAB 2B: Domains, Data Elements & Message Classes (SE11 / SE91) -->
+            <IconTabFilter key="ddicMeta" text="{i18n>wbTabDdicMeta}" icon="sap-icon://tags">
+              <VBox class="sapUiSmallMarginTop">
+                <l:Grid defaultSpan="XL6 L6 M12 S12" hSpacing="1" vSpacing="1" containerQuery="true">
+                  <VBox>
+                    <Panel class="sapUiSmallMarginBottom">
+                      <headerToolbar>
+                        <OverflowToolbar>
+                          <Title text="{i18n>wbDomTitle}" level="H5" />
+                          <ToolbarSpacer />
+                          <Button
+                            text="{i18n>wbDomNewBtn}"
+                            type="Emphasized"
+                            icon="sap-icon://add"
+                            press=".onOpenCreateDomainDialog" />
+                        </OverflowToolbar>
+                      </headerToolbar>
+                      <content>
+                        <Table items="{workbench>/domains}">
+                          <columns>
+                            <Column width="10rem"><Text text="{i18n>wbDomColDomain}" /></Column>
+                            <Column width="5rem"><Text text="{i18n>commonType}" /></Column>
+                            <Column width="4rem" hAlign="End"><Text text="{i18n>commonLengthShort}" /></Column>
+                            <Column><Text text="{i18n>wbDomColDescValues}" /></Column>
+                          </columns>
+                          <items>
+                            <ColumnListItem type="Active" press=".onInspectDomainValues">
+                              <cells>
+                                <Text text="{workbench>name}" class="openabapMonoText" />
+                                <ObjectStatus text="{workbench>dataType}" state="Information" />
+                                <Text text="{workbench>length}" class="openabapMonoText" />
+                                <VBox>
+                                  <Text text="{workbench>description}" />
+                                  <ObjectStatus
+                                    text="{= (${workbench>fixedValues} ? ${workbench>fixedValues}.length : 0) + ' ' + ${i18n>wbDomFixedValuesHint} }"
+                                    state="Success" />
+                                </VBox>
+                              </cells>
+                            </ColumnListItem>
+                          </items>
+                        </Table>
+                      </content>
+                    </Panel>
+
+                    <Panel>
+                      <headerToolbar>
+                        <OverflowToolbar>
+                          <Title text="{i18n>wbDtelTitle}" level="H5" />
+                          <ToolbarSpacer />
+                          <Button
+                            text="{i18n>wbDtelNewBtn}"
+                            icon="sap-icon://add"
+                            press=".onOpenCreateDataElementDialog" />
+                        </OverflowToolbar>
+                      </headerToolbar>
+                      <content>
+                        <Table items="{workbench>/dataElements}">
+                          <columns>
+                            <Column width="10rem"><Text text="{i18n>wbDtelColElement}" /></Column>
+                            <Column width="9rem"><Text text="{i18n>wbDomColDomain}" /></Column>
+                            <Column><Text text="{i18n>wbDtelColLabels}" /></Column>
+                          </columns>
+                          <items>
+                            <ColumnListItem>
+                              <cells>
+                                <Text text="{workbench>name}" class="openabapMonoText" />
+                                <Text text="{workbench>domainName}" class="openabapMonoText" />
+                                <Text text="{workbench>shortLabel} / {workbench>mediumLabel} / {workbench>longLabel}" />
+                              </cells>
+                            </ColumnListItem>
+                          </items>
+                        </Table>
+                      </content>
+                    </Panel>
+                  </VBox>
+
+                  <Panel>
+                    <headerToolbar>
+                      <OverflowToolbar>
+                        <Title text="{i18n>wbMsgTitlePrefix} {workbench>/selectedMessageClass/name})" level="H5" />
+                        <ToolbarSpacer />
+                        <Button
+                          text="{i18n>wbMsgAddEditBtn}"
+                          type="Emphasized"
+                          icon="sap-icon://add"
+                          press=".onOpenUpsertMessageDialog" />
+                        <Button
+                          text="{i18n>wbMsgTestSandboxBtn}"
+                          icon="sap-icon://syntax"
+                          press=".onTestMessageClassInSandbox" />
+                      </OverflowToolbar>
+                    </headerToolbar>
+                    <content>
+                      <VBox class="sapUiSmallMargin">
+                        <MessageStrip
+                          text="{i18n>wbMsgStripPart1}{workbench>/selectedMessageClass/name}{i18n>wbMsgStripPart2}"
+                          type="Information"
+                          showIcon="true"
+                          class="sapUiSmallMarginBottom" />
+                        <Table items="{workbench>/selectedMessageClass/messages}">
+                          <columns>
+                            <Column width="5rem"><Text text="{i18n>wbMsgColNum}" /></Column>
+                            <Column><Text text="{i18n>wbMsgColTemplate}" /></Column>
+                          </columns>
+                          <items>
+                            <ColumnListItem>
+                              <cells>
+                                <ObjectStatus text="{workbench>number}" state="Information" />
+                                <Text text="{workbench>text}" class="openabapMonoText" />
+                              </cells>
+                            </ColumnListItem>
+                          </items>
+                        </Table>
+                      </VBox>
+                    </content>
+                  </Panel>
+                </l:Grid>
+              </VBox>
+            </IconTabFilter>
+
+            <!-- TAB 2C: RAP Behavior Definitions (BDEF) & EML -->
+            <IconTabFilter key="bdef" text="{i18n>wbTabBdef}" icon="sap-icon://workflow-tasks">
+              <l:Grid defaultSpan="XL4 L4 M12 S12" hSpacing="1" vSpacing="1" containerQuery="true" class="sapUiSmallMarginTop">
+                <Panel>
+                  <headerToolbar>
+                    <OverflowToolbar>
+                      <Title text="{i18n>wbBdefTitle}" level="H5" />
+                      <ToolbarSpacer />
+                      <Button
+                        text="{i18n>wbBdefNewTemplateBtn}"
+                        icon="sap-icon://add-document"
+                        press=".onNewBdefTemplate" />
+                    </OverflowToolbar>
+                  </headerToolbar>
+                  <content>
+                    <VBox>
+                      <List
+                        id="bdefList"
+                        mode="SingleSelectMaster"
+                        items="{workbench>/bdefs}"
+                        selectionChange=".onSelectBdef">
+                        <StandardListItem
+                          title="{workbench>name}"
+                          description="{i18n>wbBdefAliasPrefix} {workbench>alias} · {i18n>wbBdefTablePrefix} {workbench>persistentTable}"
+                          info="{= ${workbench>active} ? ${i18n>commonActive} : ${i18n>commonInactive} }"
+                          infoState="{= ${workbench>active} ? 'Success' : 'Warning' }"
+                          type="Active" />
+                      </List>
+                      <VBox class="sapUiSmallMargin">
+                        <Label text="{i18n>wbBdefEnabledOps}" design="Bold" />
+                        <Text text="{= (${workbench>/selectedBdefMeta/operations} || []).join(', ') || ${i18n>commonNone} }" class="openabapMonoText sapUiTinyMarginBottom" />
+                        <Label text="{i18n>wbBdefRapActions}" design="Bold" />
+                        <Text text="{= (${workbench>/selectedBdefMeta/actions} || []).join(', ') || ${i18n>commonNone} }" class="openabapMonoText sapUiTinyMarginBottom" />
+                        <Label text="{i18n>wbBdefValidations}" design="Bold" />
+                        <Text text="{= (${workbench>/selectedBdefMeta/validations} || []).join(', ') || ${i18n>commonNone} }" class="openabapMonoText" />
+                      </VBox>
+                    </VBox>
+                  </content>
+                </Panel>
+
+                <Panel>
+                  <layoutData>
+                    <l:GridData span="XL8 L8 M12 S12" />
+                  </layoutData>
+                  <headerToolbar>
+                    <OverflowToolbar>
+                      <Title text="{i18n>wbBdefEditorPrefix} {workbench>/selectedBdefName}" level="H5" />
+                      <ToolbarSpacer />
+                      <Button
+                        text="{i18n>wbBdefActivateBtn}"
+                        type="Emphasized"
+                        icon="sap-icon://media-play"
+                        press=".onActivateBdef" />
+                      <Button
+                        text="{i18n>wbBdefTestEmlBtn}"
+                        icon="sap-icon://syntax"
+                        press=".onOpenEmlInSandbox" />
+                    </OverflowToolbar>
+                  </headerToolbar>
+                  <content>
+                    <VBox>
+                      <MessageStrip
+                        text="{i18n>wbBdefInfoStrip}"
+                        type="Information"
+                        showIcon="true"
+                        class="sapUiSmallMargin" />
+                      <ce:CodeEditor
+                        id="bdefCodeEditor"
+                        type="abap"
+                        value="{path: 'workbench>/bdefEditorCode', mode: 'OneWay'}"
+                        height="300px"
+                        width="100%"
+                        lineNumbers="true"
+                        syntaxHints="false"
+                        colorTheme="{ui>/editorTheme}"
+                        liveChange=".onBdefCodeLiveChange"
+                        class="openabapCodeEditorBox" />
+                    </VBox>
+                  </content>
+                </Panel>
+              </l:Grid>
+            </IconTabFilter>
+
+            <!-- TAB 3: Service Bindings OData v4 + Fiori Elements List Report & Object Page -->
+            <IconTabFilter key="rap" text="{i18n>wbTabRap}" icon="sap-icon://chain-link">
+              <VBox class="sapUiSmallMarginTop">
+                <Panel class="sapUiSmallMarginBottom">
+                  <headerToolbar>
+                    <OverflowToolbar>
+                      <Title text="{i18n>wbSrvbTitle}" level="H5" />
+                      <ToolbarSpacer />
+                      <Button
+                        text="{i18n>wbSrvbPublishBtn}"
+                        icon="sap-icon://add"
+                        press=".onOpenCreateBindingDialog" />
+                      <Button
+                        text="{i18n>wbSrvbViewMetadataBtn}"
+                        icon="sap-icon://document-text"
+                        press=".onOpenMetadataDialog" />
+                    </OverflowToolbar>
+                  </headerToolbar>
+                  <content>
+                    <Table
+                      id="serviceBindingTable"
+                      mode="SingleSelectMaster"
+                      items="{workbench>/serviceBindings}"
+                      selectionChange=".onSelectServiceBinding">
+                      <columns>
+                        <Column><Text text="{i18n>wbSrvbColName}" /></Column>
+                        <Column width="6rem"><Text text="{i18n>commonType}" /></Column>
+                        <Column><Text text="{i18n>wbSrvbColEntity}" /></Column>
+                        <Column><Text text="{i18n>wbSrvbColEndpoint}" /></Column>
+                        <Column width="10rem"><Text text="{i18n>commonAction}" /></Column>
+                      </columns>
+                      <items>
+                        <ColumnListItem type="Active">
+                          <cells>
+                            <Text text="{workbench>name}" class="openabapMonoText" />
+                            <ObjectStatus text="{workbench>sourceType}" state="Information" />
+                            <Text text="{workbench>entityName}" class="openabapMonoText" />
+                            <Text text="{workbench>endpoint}" class="openabapMonoText" />
+                            <Button
+                              text="{i18n>wbSrvbPreviewAppBtn}"
+                              type="Emphasized"
+                              icon="sap-icon://show"
+                              press=".onLaunchRapPreview" />
+                          </cells>
+                        </ColumnListItem>
+                      </items>
+                    </Table>
+                  </content>
+                </Panel>
+
+                <!-- Embedded Live Fiori Elements List Report + Object Page Preview -->
+                <Panel>
+                  <headerToolbar>
+                    <OverflowToolbar>
+                      <Title text="{i18n>wbFioriTitlePrefix} {workbench>/fioriEntityLabel}" level="H5" />
+                      <ToolbarSpacer />
+                      <Select
+                        selectedKey="{workbench>/fioriStatusFilter}"
+                        change=".onRapPreviewSearch"
+                        width="11rem">
+                        <core:Item key="ALL" text="{i18n>wbFioriStatusAll}" />
+                        <core:Item key="PENDING" text="PENDING" />
+                        <core:Item key="APPROVED" text="APPROVED" />
+                        <core:Item key="DRAFT" text="DRAFT" />
+                        <core:Item key="CANCELLED" text="CANCELLED" />
+                      </Select>
+                      <SearchField
+                        value="{workbench>/rapSearchQuery}"
+                        width="14rem"
+                        placeholder="{i18n>wbFioriSearchPlaceholder}"
+                        search=".onRapPreviewSearch" />
+                      <Button
+                        text="{i18n>wbFioriCreateOrderBtn}"
+                        type="Emphasized"
+                        icon="sap-icon://add"
+                        visible="{workbench>/fioriHasBdef}"
+                        press=".onFioriCreateEntityDialog" />
+                      <Button
+                        text="{i18n>commonRefresh}"
+                        icon="sap-icon://refresh"
+                        press=".onRapPreviewSearch" />
+                    </OverflowToolbar>
+                  </headerToolbar>
+                  <content>
+                    <VBox class="sapUiSmallMargin">
+                      <HBox class="sapUiSmallMarginBottom" alignItems="Center" wrap="Wrap">
+                        <ObjectStatus
+                          text="{workbench>/rapPreviewStatus}"
+                          state="Success"
+                          icon="sap-icon://connected"
+                          class="sapUiMediumMarginEnd" />
+                        <ObjectStatus
+                          text="{i18n>wbFioriKpiRecords} {workbench>/fioriKpiTotal}"
+                          state="Information"
+                          icon="sap-icon://list"
+                          class="sapUiMediumMarginEnd" />
+                        <ObjectStatus
+                          text="{i18n>wbFioriKpiVolume} {workbench>/fioriKpiAmount}"
+                          state="None"
+                          icon="sap-icon://money-bills"
+                          class="sapUiMediumMarginEnd" />
+                        <ObjectStatus
+                          text="{i18n>wbFioriKpiApproved} {workbench>/fioriKpiApproved}"
+                          state="Success"
+                          icon="sap-icon://accept"
+                          class="sapUiMediumMarginEnd" />
+                        <Text text="{i18n>wbFioriClickHint}" class="openabapMutedText" />
+                      </HBox>
+                      <Table
+                        id="rapPreviewTable"
+                        noDataText="{i18n>wbFioriNoData}" />
+                    </VBox>
+                  </content>
+                </Panel>
+              </VBox>
+            </IconTabFilter>
+
+            <!-- TAB 3B: Simulated Authorizations (PFCG / AUTHORITY-CHECK / SU53) -->
+            <IconTabFilter key="auth" text="{i18n>wbTabAuth}" icon="sap-icon://locked">
+              <VBox class="sapUiSmallMarginTop">
+                <Panel class="sapUiSmallMarginBottom">
+                  <headerToolbar>
+                    <OverflowToolbar>
+                      <Title text="{i18n>wbAuthTitle}" level="H5" />
+                      <ToolbarSpacer />
+                      <Select
+                        id="authProfileSelect"
+                        selectedKey="{workbench>/activeAuthProfileId}"
+                        items="{workbench>/authProfiles}"
+                        change=".onSelectAuthProfile"
+                        width="20rem">
+                        <core:Item key="{workbench>id}" text="{workbench>id} — {workbench>roleTitle}" />
+                      </Select>
+                      <Button
+                        text="{i18n>wbAuthEditRuleBtn}"
+                        icon="sap-icon://edit"
+                        press=".onOpenEditAuthRuleDialog" />
+                      <Button
+                        text="{i18n>wbAuthTestSandboxBtn}"
+                        type="Emphasized"
+                        icon="sap-icon://syntax"
+                        press=".onTestAuthCheckInSandbox" />
+                    </OverflowToolbar>
+                  </headerToolbar>
+                  <content>
+                    <VBox class="sapUiSmallMargin">
+                      <MessageStrip
+                        text="{workbench>/activeAuthProfile/roleTitle}: {workbench>/activeAuthProfile/description}"
+                        type="Information"
+                        showIcon="true" />
+                    </VBox>
+                  </content>
+                </Panel>
+
+                <l:Grid defaultSpan="XL6 L6 M12 S12" hSpacing="1" vSpacing="1" containerQuery="true">
+                  <Panel headerText="{i18n>wbAuthObjectsHeaderPrefix} ({workbench>/activeAuthProfileId})">
+                    <content>
+                      <Table items="{workbench>/activeAuthRulesDisplay}">
+                        <columns>
+                          <Column width="9rem"><Text text="{i18n>commonObject}" /></Column>
+                          <Column><Text text="{i18n>wbAuthColAllowedFields}" /></Column>
+                        </columns>
+                        <items>
+                          <ColumnListItem>
+                            <cells>
+                              <VBox>
+                                <Text text="{workbench>objectName}" class="openabapMonoText" />
+                                <Text text="{workbench>description}" class="openabapMutedText" />
+                              </VBox>
+                              <Text text="{workbench>fieldsText}" class="openabapMonoText" />
+                            </cells>
+                          </ColumnListItem>
+                        </items>
+                      </Table>
+                    </content>
+                  </Panel>
+
+                  <Panel>
+                    <headerToolbar>
+                      <OverflowToolbar>
+                        <Title text="{i18n>wbSu53Title}" level="H5" />
+                        <ToolbarSpacer />
+                        <Button
+                          text="{i18n>wbSu53ClearBtn}"
+                          icon="sap-icon://clear-all"
+                          press=".onClearAuthLogs" />
+                      </OverflowToolbar>
+                    </headerToolbar>
+                    <content>
+                      <Table
+                        items="{workbench>/authCheckLogs}"
+                        noDataText="{i18n>wbSu53NoData}">
+                        <columns>
+                          <Column width="7rem"><Text text="{i18n>wbSu53ColProfile}" /></Column>
+                          <Column width="7rem"><Text text="{i18n>commonObject}" /></Column>
+                          <Column width="8rem"><Text text="{i18n>commonFields}" /></Column>
+                          <Column width="5rem"><Text text="RC" /></Column>
+                          <Column><Text text="{i18n>wbSu53ColDiagnostic}" /></Column>
+                        </columns>
+                        <items>
+                          <ColumnListItem>
+                            <cells>
+                              <Text text="{workbench>profileId}" class="openabapMonoText" />
+                              <Text text="{workbench>objectName}" class="openabapMonoText" />
+                              <Text text="{workbench>checkedFields}" class="openabapMonoText" />
+                              <ObjectStatus
+                                text="{workbench>sySubrc}"
+                                state="{= ${workbench>sySubrc} === 0 ? 'Success' : 'Error' }" />
+                              <Text text="{workbench>reason}" />
+                            </cells>
+                          </ColumnListItem>
+                        </items>
+                      </Table>
+                    </content>
+                  </Panel>
+                </l:Grid>
+              </VBox>
+            </IconTabFilter>
+
+            <!-- TAB 4: Transport Organizer (CTS / ATC / Git Bundle) -->
+            <IconTabFilter key="transport" text="{i18n>wbTabTransport}" icon="sap-icon://shipping-status">
+              <VBox class="sapUiSmallMarginTop">
+                <Panel class="sapUiSmallMarginBottom">
+                  <headerToolbar>
+                    <OverflowToolbar>
+                      <Title text="{i18n>wbTrTitle}" level="H5" />
+                      <ToolbarSpacer />
+                      <Button
+                        text="{i18n>wbTrRunAtcBtn}"
+                        type="Emphasized"
+                        icon="sap-icon://lab"
+                        press=".onRunGlobalAtcCheck" />
+                      <Button
+                        text="{i18n>wbTrReleaseBtn}"
+                        icon="sap-icon://download"
+                        press=".onReleaseActiveTransport" />
+                    </OverflowToolbar>
+                  </headerToolbar>
+                  <content>
+                    <VBox class="sapUiSmallMargin">
+                      <Table items="{workbench>/transports}" class="sapUiSmallMarginBottom">
+                        <columns>
+                          <Column width="10rem"><Text text="{i18n>wbTrColRequest}" /></Column>
+                          <Column><Text text="{i18n>commonDescription}" /></Column>
+                          <Column width="9rem"><Text text="{i18n>wbTrColOwner}" /></Column>
+                          <Column width="11rem"><Text text="{i18n>wbTrColTarget}" /></Column>
+                          <Column width="8rem"><Text text="{i18n>commonStatus}" /></Column>
+                        </columns>
+                        <items>
+                          <ColumnListItem>
+                            <cells>
+                              <Text text="{workbench>id}" class="openabapMonoText" />
+                              <Text text="{workbench>description}" />
+                              <Text text="{workbench>owner}" class="openabapMonoText" />
+                              <Text text="{workbench>targetSystem}" class="openabapMonoText" />
+                              <ObjectStatus
+                                text="{workbench>status}"
+                                state="{= ${workbench>status} === 'Liberada' ? 'Success' : 'Warning' }" />
+                            </cells>
+                          </ColumnListItem>
+                        </items>
+                      </Table>
+
+                      <Title text="{i18n>wbTrTrackedPrefix} ({workbench>/activeTransportId})" level="H5" class="sapUiTinyMarginBottom" />
+                      <Table items="{workbench>/activeTransportObjects}">
+                        <columns>
+                          <Column width="7rem"><Text text="{i18n>commonType}" /></Column>
+                          <Column><Text text="{i18n>wbTrColObjectName}" /></Column>
+                          <Column width="9rem"><Text text="{i18n>commonPackage}" /></Column>
+                          <Column width="9rem"><Text text="{i18n>commonStatus}" /></Column>
+                        </columns>
+                        <items>
+                          <ColumnListItem>
+                            <cells>
+                              <ObjectStatus text="{workbench>objectType}" state="Information" />
+                              <Text text="{workbench>objectName}" class="openabapMonoText" />
+                              <Text text="{workbench>packageName}" class="openabapMonoText" />
+                              <ObjectStatus
+                                text="{workbench>status}"
+                                state="{= ${workbench>status} === 'Activo' ? 'Success' : 'Warning' }" />
+                            </cells>
+                          </ColumnListItem>
+                        </items>
+                      </Table>
+                    </VBox>
+                  </content>
+                </Panel>
+
+                <!-- Global ATC / Unit Test Quality Gate Report -->
+                <Panel visible="{= ${workbench>/atcResults}.length &gt; 0 }">
+                  <headerToolbar>
+                    <OverflowToolbar>
+                      <Title text="{i18n>wbAtcReportTitle}" level="H5" />
+                      <ToolbarSpacer />
+                      <ObjectStatus
+                        text="{workbench>/atcSummaryText}"
+                        state="{workbench>/atcSummaryState}" />
+                    </OverflowToolbar>
+                  </headerToolbar>
+                  <content>
+                    <Table items="{workbench>/atcResults}">
+                      <columns>
+                        <Column><Text text="{i18n>commonObject}" /></Column>
+                        <Column><Text text="{i18n>wbAtcColCheck}" /></Column>
+                        <Column width="7rem"><Text text="{i18n>wbAtcColResult}" /></Column>
+                        <Column><Text text="{i18n>commonDetail}" /></Column>
+                      </columns>
+                      <items>
+                        <ColumnListItem>
+                          <cells>
+                            <Text text="{workbench>object}" class="openabapMonoText" />
+                            <Text text="{workbench>check}" />
+                            <ObjectStatus
+                              text="{workbench>status}"
+                              state="{= ${workbench>status} === 'OK' ? 'Success' : (${workbench>status} === 'WARN' ? 'Warning' : 'Error') }" />
+                            <Text text="{workbench>detail}" />
+                          </cells>
+                        </ColumnListItem>
+                      </items>
+                    </Table>
+                  </content>
+                </Panel>
+              </VBox>
+            </IconTabFilter>
+          </items>
+        </IconTabBar>
+      </VBox>
+    </content>
+  </Page>
+</mvc:View>

@@ -1,0 +1,74 @@
+name: Deploy OpenABAP Lab to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install TypeScript compiler for browser runtime bundle
+        run: npm install --no-audit --no-fund --ignore-scripts
+
+      - name: Build 100% client-side OpenABAP browser runtime
+        run: node scripts/build-abap-browser-runtime.mjs
+
+      - name: Prepare static Pages directory
+        env:
+          GA_MEASUREMENT_ID: ${{ vars.GA_MEASUREMENT_ID }}
+        run: |
+          mkdir -p _site
+          cp -r public/openui5/* _site/
+          touch _site/.nojekyll
+          if [ -n "$GA_MEASUREMENT_ID" ]; then
+            node -e '
+              const fs = require("fs");
+              const id = (process.env.GA_MEASUREMENT_ID || "").trim().toUpperCase();
+              if (/^G-[A-Z0-9]{4,20}$/.test(id)) {
+                const p = "_site/index.html";
+                const html = fs.readFileSync(p, "utf8").replace(
+                  /<meta name="openabap-ga-id" content="[^"]*" \/>/,
+                  `<meta name="openabap-ga-id" content="${id}" />`
+                );
+                fs.writeFileSync(p, html, "utf8");
+              }
+            '
+          fi
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

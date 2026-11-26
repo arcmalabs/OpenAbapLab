@@ -1,0 +1,91 @@
+<mvc:View
+  controllerName="openabap.lab.controller.AuxShell"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+  xmlns:core="sap.ui.core"
+  height="100%"
+  displayBlock="true">
+  <Page
+    id="auxShellPage"
+    showHeader="true"
+    enableScrolling="{aux>/enablePageScroll}"
+    class="openabapAuxShellPage">
+    <customHeader>
+      <Bar>
+        <contentLeft>
+          <Title text="{aux>/title}" level="H5" wrapping="false" />
+        </contentLeft>
+        <contentMiddle>
+          <Select
+            id="auxTargetSelect"
+            selectedKey="{aux>/targetKey}"
+            change=".onTargetChange"
+            width="17rem"
+            tooltip="{i18n>auxSelectTooltip}">
+            <core:Item key="editor" text="{i18n>auxOptEditor}" />
+            <core:Item key="memory" text="{i18n>auxOptMemory}" />
+            <core:Item key="screen" text="{i18n>auxOptScreen}" />
+            <core:Item key="console" text="{i18n>auxOptConsole}" />
+            <core:Item key="debugger" text="{i18n>auxOptDebugger}" />
+            <core:Item key="tests" text="{i18n>auxOptTests}" />
+            <core:Item key="lint" text="{i18n>auxOptLint}" />
+            <core:Item key="sql" text="{i18n>auxOptSql}" />
+            <core:Item key="odata" text="{i18n>auxOptOdata}" />
+            <core:Item key="sandbox" text="{i18n>auxOptSandbox}" />
+            <core:Item key="wb-ddic" text="{i18n>auxOptWbDdic}" />
+            <core:Item key="wb-cds" text="{i18n>auxOptWbCds}" />
+            <core:Item key="wb-srvb" text="{i18n>auxOptWbSrvb}" />
+            <core:Item key="wb-transports" text="{i18n>auxOptWbTransports}" />
+            <core:Item key="architecture" text="{i18n>auxOptArchitecture}" />
+            <core:Item key="iac" text="{i18n>auxOptIac}" />
+            <core:Item key="compatibility" text="{i18n>auxOptCompatibility}" />
+            <core:Item key="trialStrategy" text="{i18n>auxOptTrialStrategy}" />
+            <core:Item key="security" text="{i18n>auxOptSecurity}" />
+          </Select>
+        </contentMiddle>
+        <contentRight>
+          <ObjectStatus
+            text="{aux>/syncText}"
+            state="{aux>/syncState}"
+            icon="sap-icon://synchronize"
+            class="sapUiTinyMarginEnd" />
+          <Button
+            id="auxRunButton"
+            text="{aux>/runBtnText}"
+            icon="sap-icon://media-play"
+            type="Emphasized"
+            visible="{aux>/isSandboxProcess}"
+            enabled="{= !${aux>/isRunning} }"
+            tooltip="{i18n>auxRunTooltip}"
+            press=".onRunFromAux" />
+          <MenuButton
+            text="{i18n>auxOpenAnotherTab}"
+            icon="sap-icon://action"
+            type="Transparent"
+            tooltip="{i18n>auxOpenAnotherTabTooltip}">
+            <menu>
+              <Menu itemSelected=".onSpawnAnotherTab">
+                <MenuItem key="editor" text="{i18n>auxMenuEditor}" icon="sap-icon://syntax" />
+                <MenuItem key="memory" text="{i18n>auxMenuMemory}" icon="sap-icon://detail-view" />
+                <MenuItem key="screen" text="{i18n>auxMenuScreen}" icon="sap-icon://desktop-mobile" startsSection="true" />
+                <MenuItem key="console" text="{i18n>auxMenuConsole}" icon="sap-icon://command-line-interfaces" />
+                <MenuItem key="debugger" text="{i18n>auxMenuDebugger}" icon="sap-icon://inspect" />
+                <MenuItem key="tests" text="{i18n>auxMenuTests}" icon="sap-icon://lab" />
+                <MenuItem key="sql" text="{i18n>auxMenuSql}" icon="sap-icon://database" />
+                <MenuItem key="wb-ddic" text="{i18n>auxMenuWb}" icon="sap-icon://table-view" startsSection="true" />
+              </Menu>
+            </menu>
+          </MenuButton>
+          <Button
+            icon="sap-icon://refresh"
+            type="Transparent"
+            tooltip="{i18n>auxRefreshTooltip}"
+            press=".onRefreshAux" />
+        </contentRight>
+      </Bar>
+    </customHeader>
+    <content>
+      <VBox id="auxHostBox" height="100%" width="100%" renderType="Bare" />
+    </content>
+  </Page>
+</mvc:View>

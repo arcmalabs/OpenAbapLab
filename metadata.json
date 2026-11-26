@@ -1,0 +1,8 @@
+{
+  "name": "OpenABAP Lab",
+  "description": "Entorno de laboratorio seguro, reproducible y open source para pruebas de lógica ABAP-like, arquitectura de plataforma, IaC en AWS con Terraform y matriz de compatibilidad legal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

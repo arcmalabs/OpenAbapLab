@@ -1,0 +1,97 @@
+<mvc:View
+  controllerName="openabap.lab.controller.Architecture"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+  xmlns:l="sap.ui.layout"
+  height="100%">
+  <Page title="{i18n>archPageTitle}" enableScrolling="true">
+    <content>
+      <VBox class="openabapPagePadding">
+        <!-- Executive Recommendation -->
+        <Panel headerText="{i18n>archExecRecPanel}" expandable="false" class="sapUiSmallMarginBottom">
+          <Text text="{blueprint>/executiveRecommendation}" />
+        </Panel>
+
+        <!-- Interactive 7-Layer Component Explorer -->
+        <Panel headerText="{i18n>archComponentsPanel}" class="sapUiSmallMarginBottom">
+          <l:Grid defaultSpan="L6 M12 S12" hSpacing="1" vSpacing="1">
+            <List
+              mode="SingleSelectMaster"
+              items="{blueprint>/architectureComponents}"
+              selectionChange=".onSelectComponent"
+              itemPress=".onSelectComponent">
+              <StandardListItem
+                type="Active"
+                title="{blueprint>name}"
+                description="{blueprint>tech}"
+                info="{blueprint>licenseType}"
+                selected="{= ${blueprint>id} === ${blueprint>/selectedComponent/id} }" />
+            </List>
+
+            <VBox class="sapUiSmallMargin">
+              <Title text="{blueprint>/selectedComponent/layer} — {blueprint>/selectedComponent/name}" level="H4" />
+              <Text text="{blueprint>/selectedComponent/summary}" class="sapUiTinyMarginTop sapUiSmallMarginBottom" />
+              <Label text="{i18n>archTechStack}" design="Bold" />
+              <Text text="{blueprint>/selectedComponent/tech}" class="openabapMonoText sapUiSmallMarginBottom" />
+              <Label text="{i18n>archIsolationBoundary}" design="Bold" />
+              <Text text="{blueprint>/selectedComponent/isolation}" class="sapUiSmallMarginBottom" />
+              <Label text="{i18n>archVerifiableControls}" design="Bold" />
+              <List items="{blueprint>/selectedComponent/controls}" showSeparators="None">
+                <StandardListItem title="{blueprint>}" icon="sap-icon://accept" />
+              </List>
+            </VBox>
+          </l:Grid>
+        </Panel>
+
+        <!-- Route A vs Route B Table -->
+        <Panel headerText="{i18n>archRouteComparePanel}" class="sapUiSmallMarginBottom">
+          <Table items="{blueprint>/routeComparison}">
+            <columns>
+              <Column width="14rem"><Text text="{i18n>archColDimension}" /></Column>
+              <Column><Text text="{i18n>archColRouteA}" /></Column>
+              <Column><Text text="{i18n>archColRouteB}" /></Column>
+            </columns>
+            <items>
+              <ColumnListItem>
+                <cells>
+                  <Label text="{blueprint>dimension}" design="Bold" wrapping="true" />
+                  <Text text="{blueprint>routeA}" />
+                  <Text text="{blueprint>routeB}" />
+                </cells>
+              </ColumnListItem>
+            </items>
+          </Table>
+          <MessageStrip
+            type="Warning"
+            showIcon="true"
+            class="sapUiSmallMarginTop"
+            text="{i18n>archRouteAWarning}" />
+        </Panel>
+
+        <!-- Multi-User Quota Model -->
+        <Panel headerText="{i18n>archQuotaPanel}">
+          <Table items="{blueprint>/quotaModel}">
+            <columns>
+              <Column><Text text="{i18n>archColResource}" /></Column>
+              <Column width="9rem"><Text text="dev" /></Column>
+              <Column width="9rem"><Text text="test" /></Column>
+              <Column width="10rem"><Text text="demo" /></Column>
+              <Column><Text text="{i18n>archColEnforcement}" /></Column>
+            </columns>
+            <items>
+              <ColumnListItem>
+                <cells>
+                  <Label text="{blueprint>resource}" design="Bold" wrapping="true" />
+                  <Text text="{blueprint>dev}" class="openabapMonoText" />
+                  <Text text="{blueprint>test}" class="openabapMonoText" />
+                  <Text text="{blueprint>demo}" class="openabapMonoText" />
+                  <Text text="{blueprint>policy}" />
+                </cells>
+              </ColumnListItem>
+            </items>
+          </Table>
+        </Panel>
+      </VBox>
+    </content>
+  </Page>
+</mvc:View>

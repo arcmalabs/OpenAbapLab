@@ -1,0 +1,94 @@
+<mvc:View
+  controllerName="openabap.lab.controller.SecurityRoadmap"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+  xmlns:l="sap.ui.layout"
+  height="100%">
+  <Page title="{i18n>secPageTitle}" enableScrolling="true">
+    <content>
+      <VBox class="openabapPagePadding">
+        <!-- Security Pillars -->
+        <l:Grid defaultSpan="L4 M12 S12" hSpacing="1" vSpacing="1" class="sapUiSmallMarginBottom">
+          <Panel headerText="{i18n>secPillar1Title}">
+            <VBox>
+              <Text text="{i18n>secPillar1Item1}" />
+              <Text text="{i18n>secPillar1Item2}" class="sapUiTinyMarginTop" />
+              <Text text="{i18n>secPillar1Item3}" class="sapUiTinyMarginTop" />
+            </VBox>
+          </Panel>
+
+          <Panel headerText="{i18n>secPillar2Title}">
+            <VBox>
+              <Text text="{i18n>secPillar2Item1}" />
+              <Text text="{i18n>secPillar2Item2}" class="sapUiTinyMarginTop" />
+              <Text text="{i18n>secPillar2Item3}" class="sapUiTinyMarginTop" />
+            </VBox>
+          </Panel>
+
+          <Panel headerText="{i18n>secPillar3Title}">
+            <VBox>
+              <Text text="{i18n>secPillar3Item1}" />
+              <Text text="{i18n>secPillar3Item2}" class="sapUiTinyMarginTop" />
+              <Text text="{i18n>secPillar3Item3}" class="sapUiTinyMarginTop" />
+            </VBox>
+          </Panel>
+        </l:Grid>
+
+        <!-- 4-Phase Deployment Roadmap -->
+        <Panel headerText="{i18n>secRoadmapPanel}" class="sapUiSmallMarginBottom">
+          <List items="{blueprint>/roadmapPhases}">
+            <CustomListItem>
+              <VBox class="sapUiSmallMargin">
+                <HBox justifyContent="SpaceBetween" alignItems="Center">
+                  <Title text="{blueprint>phase} — {blueprint>name}" level="H4" />
+                  <ObjectStatus text="{blueprint>duration}" state="Information" />
+                </HBox>
+                <l:Grid defaultSpan="L6 M12 S12" class="sapUiTinyMarginTop">
+                  <VBox>
+                    <Label text="{i18n>secTechScope}" design="Bold" />
+                    <List items="{blueprint>scope}" showSeparators="None">
+                      <StandardListItem title="{blueprint>}" icon="sap-icon://navigation-right-arrow" />
+                    </List>
+                  </VBox>
+                  <VBox>
+                    <Label text="{i18n>secAcceptanceCriteria}" design="Bold" />
+                    <List items="{blueprint>acceptanceCriteria}" showSeparators="None">
+                      <StandardListItem title="{blueprint>}" icon="sap-icon://sys-enter-2" />
+                    </List>
+                  </VBox>
+                </l:Grid>
+              </VBox>
+            </CustomListItem>
+          </List>
+        </Panel>
+
+        <!-- Risk Register -->
+        <Panel headerText="{i18n>secRiskPanel}">
+          <Table items="{blueprint>/riskRegister}">
+            <columns>
+              <Column width="6rem"><Text text="ID" /></Column>
+              <Column width="8rem"><Text text="{i18n>commonCategory}" /></Column>
+              <Column width="8rem"><Text text="{i18n>commonSeverity}" /></Column>
+              <Column><Text text="{i18n>secColRisk}" /></Column>
+              <Column><Text text="{i18n>secColMitigation}" /></Column>
+            </columns>
+            <items>
+              <ColumnListItem>
+                <cells>
+                  <Text text="{blueprint>id}" class="openabapMonoText" />
+                  <Label text="{blueprint>category}" design="Bold" />
+                  <ObjectStatus
+                    text="{blueprint>severity}"
+                    state="{path: 'blueprint>severity', formatter: '.formatter.riskSeverityState'}"
+                    icon="sap-icon://alert" />
+                  <Text text="{blueprint>risk}" />
+                  <Text text="{blueprint>mitigation}" />
+                </cells>
+              </ColumnListItem>
+            </items>
+          </Table>
+        </Panel>
+      </VBox>
+    </content>
+  </Page>
+</mvc:View>
