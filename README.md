@@ -14,7 +14,9 @@
 > **Autor / Author:** [Alberto Arce](https://www.linkedin.com/in/albertoarce)
 
 ---
-![OpenABAP Lab — PFCG and Transports](docs/screenshots/00-OpenAbapLab-Demo.mp4)
+<p align="center">
+  <video src="docs/screenshots/00-OpenAbapLab-Demo.mp4" controls muted loop width="800"></video>
+</p>
 ---
 ## Español
 
