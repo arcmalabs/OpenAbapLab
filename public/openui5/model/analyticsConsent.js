@@ -131,21 +131,45 @@ sap.ui.define([], function () {
     });
   }
 
-  function enableGoogleAnalytics() {
+  function getCookieFlags() {
+    var bHttps = typeof window !== "undefined" && window.location && window.location.protocol === "https:";
+    return bHttps ? "SameSite=Lax;Secure" : "SameSite=Lax";
+  }
+
+  function hasExistingGtagScript() {
+    if (typeof document === "undefined") { return false; }
+    if (document.getElementById("openabap-ga4-script")) { return true; }
+    try {
+      return Boolean(document.querySelector('script[src*="googletagmanager.com/gtag/js"]'));
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  function enableGoogleAnalytics(bSendInitialPageView) {
     var sGaId = resolveMeasurementId();
     if (!sGaId) {
       return false;
     }
 
-    window["ga-disable-" + sGaId] = false;
+    try {
+      delete window["ga-disable-" + sGaId];
+    } catch (_eDel) {
+      window["ga-disable-" + sGaId] = false;
+    }
+
     ensureGtagStub();
 
-    if (!_bGtagConfigured) {
+    var bPreloaded = Boolean(window.__openabapGaPreloaded) || hasExistingGtagScript();
+
+    if (!_bGtagConfigured && !bPreloaded) {
       window.gtag("consent", "default", {
         analytics_storage: "denied",
         ad_storage: "denied",
         ad_user_data: "denied",
-        ad_personalization: "denied"
+        ad_personalization: "denied",
+        functionality_storage: "granted",
+        security_storage: "granted"
       });
     }
 
@@ -156,22 +180,26 @@ sap.ui.define([], function () {
       ad_personalization: "denied"
     });
 
-    if (!_bScriptLoaded) {
+    if (!_bScriptLoaded && !bPreloaded) {
       _bScriptLoaded = true;
       var oScript = document.createElement("script");
       oScript.async = true;
       oScript.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(sGaId);
       oScript.id = "openabap-ga4-script";
       document.head.appendChild(oScript);
+    } else if (bPreloaded) {
+      _bScriptLoaded = true;
     }
 
     if (!_bGtagConfigured) {
       _bGtagConfigured = true;
-      window.gtag("js", new Date());
+      if (!bPreloaded) {
+        window.gtag("js", new Date());
+      }
       window.gtag("config", sGaId, {
         anonymize_ip: true,
-        send_page_view: true,
-        cookie_flags: "SameSite=None;Secure"
+        send_page_view: Boolean(bSendInitialPageView),
+        cookie_flags: getCookieFlags()
       });
     }
 
@@ -198,13 +226,13 @@ sap.ui.define([], function () {
     init: function () {
       var oConsent = readConsent();
       if (oConsent && oConsent.analytics) {
-        enableGoogleAnalytics();
+        enableGoogleAnalytics(true);
+      } else if (oConsent && !oConsent.analytics) {
+        // Explicitly rejected by user: enforce denied consent & purge any GA cookies
+        disableGoogleAnalytics();
       } else {
-        // Strict opt-in: never load gtag.js until explicit user consent
-        var sGaId = resolveMeasurementId();
-        if (sGaId) {
-          window["ga-disable-" + sGaId] = true;
-        }
+        // Undecided: keep Consent Mode v2 denied (zero cookies, zero page_views until explicit opt-in)
+        clearGoogleAnalyticsCookies();
       }
       return oConsent;
     },
@@ -233,7 +261,8 @@ sap.ui.define([], function () {
     saveConsent: function (bAnalytics) {
       var oConsent = writeConsent(Boolean(bAnalytics));
       if (oConsent.analytics) {
-        enableGoogleAnalytics();
+        // Caller (App.controller.js) triggers explicit trackPageView right after saveConsent(true)
+        enableGoogleAnalytics(false);
       } else {
         disableGoogleAnalytics();
       }
@@ -252,11 +281,13 @@ sap.ui.define([], function () {
     },
 
     trackPageView: function (sSectionKey, sSectionTitle) {
-      if (!this.isAnalyticsGranted() || !this.isGaConfigured() || typeof window.gtag !== "function") {
+      var sGaId = resolveMeasurementId();
+      if (!this.isAnalyticsGranted() || !sGaId || typeof window.gtag !== "function") {
         return;
       }
       try {
         window.gtag("event", "page_view", {
+          send_to: sGaId,
           page_title: "OpenABAP Lab — " + (sSectionTitle || sSectionKey || "Sandbox"),
           page_location: window.location.origin + window.location.pathname + "#/" + (sSectionKey || "sandbox"),
           page_path: "/" + (sSectionKey || "sandbox")
@@ -265,11 +296,13 @@ sap.ui.define([], function () {
     },
 
     trackEvent: function (sEventName, oParams) {
-      if (!this.isAnalyticsGranted() || !this.isGaConfigured() || typeof window.gtag !== "function") {
+      var sGaId = resolveMeasurementId();
+      if (!this.isAnalyticsGranted() || !sGaId || typeof window.gtag !== "function") {
         return;
       }
       try {
-        window.gtag("event", sEventName, oParams || {});
+        var oPayload = Object.assign({ send_to: sGaId }, oParams || {});
+        window.gtag("event", sEventName, oPayload);
       } catch (_e) {}
     }
   };

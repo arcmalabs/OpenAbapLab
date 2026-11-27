@@ -502,4 +502,68 @@ describe('OpenABAP Lab — Build Sync & Honest Claims Guardrails', () => {
       );
     }
   });
+
+  it('enforces GDPR Consent Mode v2 in analyticsConsent.js (no cookies/hits before accept, SameSite=Lax;Secure & send_to after accept)', () => {
+    const consentSrc = fs.readFileSync(path.join(ROOT, 'public/openui5/model/analyticsConsent.js'), 'utf8');
+    const storage = {};
+    const appendedScripts = [];
+    const mockWin = {
+      location: {
+        protocol: 'https:',
+        search: '',
+        origin: 'https://arcmalabs.github.io',
+        pathname: '/OpenAbapLab/',
+        hostname: 'arcmalabs.github.io',
+      },
+      localStorage: {
+        getItem: (k) => (Object.prototype.hasOwnProperty.call(storage, k) ? storage[k] : null),
+        setItem: (k, v) => { storage[k] = String(v); },
+        removeItem: (k) => { delete storage[k]; },
+      },
+    };
+    const mockDoc = {
+      cookie: '',
+      head: { appendChild: (el) => appendedScripts.push(el) },
+      createElement: (tag) => ({ tag }),
+      getElementById: () => null,
+      querySelector: (sel) =>
+        sel === 'meta[name="openabap-ga-id"]' ? { getAttribute: () => 'G-TEST123456' } : null,
+    };
+
+    let consentMod;
+    const sapShim = { ui: { define: (_d, fn) => { consentMod = fn(); } } };
+    new Function('sap', 'window', 'document', consentSrc)(sapShim, mockWin, mockDoc);
+
+    // 1. Before user decision: no script loaded, no page_view sent, no ga-disable poisoning pre-accept
+    consentMod.init();
+    assert.equal(consentMod.isGaConfigured(), true);
+    assert.equal(consentMod.isAnalyticsGranted(), false);
+    assert.equal(appendedScripts.length, 0);
+    assert.equal(mockWin['ga-disable-G-TEST123456'], undefined);
+
+    // 2. After explicit user opt-in: loads gtag/js, grants analytics_storage, uses SameSite=Lax;Secure, sends explicit page_view with send_to
+    consentMod.saveConsent(true);
+    consentMod.trackPageView('sandbox', 'Sandbox IDE');
+    assert.equal(consentMod.isAnalyticsGranted(), true);
+    assert.equal(appendedScripts.length, 1);
+    assert.ok(appendedScripts[0].src.includes('googletagmanager.com/gtag/js?id=G-TEST123456'));
+    const dl = mockWin.dataLayer.map((args) => Array.from(args));
+    const updateEntry = dl.find((e) => e[0] === 'consent' && e[1] === 'update');
+    assert.equal(updateEntry?.[2]?.analytics_storage, 'granted');
+    const cfgEntry = dl.find((e) => e[0] === 'config' && e[1] === 'G-TEST123456');
+    assert.equal(cfgEntry?.[2]?.cookie_flags, 'SameSite=Lax;Secure');
+    assert.equal(cfgEntry?.[2]?.send_page_view, false);
+    const pvEntry = dl.find((e) => e[0] === 'event' && e[1] === 'page_view');
+    assert.equal(pvEntry?.[2]?.send_to, 'G-TEST123456');
+
+    // 3. After user revokes consent: sets ga-disable and consent update denied
+    consentMod.saveConsent(false);
+    assert.equal(consentMod.isAnalyticsGranted(), false);
+    assert.equal(mockWin['ga-disable-G-TEST123456'], true);
+    const lastConsent = mockWin.dataLayer
+      .map((a) => Array.from(a))
+      .filter((e) => e[0] === 'consent' && e[1] === 'update')
+      .pop();
+    assert.equal(lastConsent?.[2]?.analytics_storage, 'denied');
+  });
 });

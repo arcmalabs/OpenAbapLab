@@ -50,9 +50,37 @@ jobs:
               const id = (process.env.GA_MEASUREMENT_ID || "").trim().toUpperCase();
               if (/^G-[A-Z0-9]{4,20}$/.test(id)) {
                 const p = "_site/index.html";
+                const gaHeadSnippet = [
+                  `  <meta name="openabap-ga-id" content="${id}" />`,
+                  `  <!-- Google Consent Mode v2 (RGPD): zero analytics cookies until explicit user opt-in -->`,
+                  `  <script>`,
+                  `    window.dataLayer = window.dataLayer || [];`,
+                  `    function gtag(){dataLayer.push(arguments);}`,
+                  `    gtag("consent", "default", {`,
+                  `      analytics_storage: "denied",`,
+                  `      ad_storage: "denied",`,
+                  `      ad_user_data: "denied",`,
+                  `      ad_personalization: "denied",`,
+                  `      functionality_storage: "granted",`,
+                  `      security_storage: "granted",`,
+                  `      wait_for_update: 500`,
+                  `    });`,
+                  `    gtag("set", "ads_data_redaction", true);`,
+                  `    try {`,
+                  `      var _c = JSON.parse(window.localStorage.getItem("openabap_cookie_consent_v1") || "null");`,
+                  `      if (_c && _c.version === 1 && _c.analytics === true) {`,
+                  `        gtag("consent", "update", { analytics_storage: "granted", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });`,
+                  `      }`,
+                  `    } catch (_e) {}`,
+                  `    gtag("js", new Date());`,
+                  `    gtag("config", "${id}", { anonymize_ip: true, send_page_view: false, cookie_flags: "SameSite=Lax;Secure" });`,
+                  `    window.__openabapGaPreloaded = true;`,
+                  `  </script>`,
+                  `  <script async id="openabap-ga4-script" src="https://www.googletagmanager.com/gtag/js?id=${id}"></script>`
+                ].join("\n");
                 const html = fs.readFileSync(p, "utf8").replace(
-                  /<meta name="openabap-ga-id" content="[^"]*" \/>/,
-                  `<meta name="openabap-ga-id" content="${id}" />`
+                  /  <meta name="openabap-ga-id" content="[^"]*" \/>/,
+                  gaHeadSnippet
                 );
                 fs.writeFileSync(p, html, "utf8");
               }

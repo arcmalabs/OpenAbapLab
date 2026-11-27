@@ -85,7 +85,7 @@ openabaplab/
 ```
 
 - **Privacidad por diseño:** todos los datos (`ZLAB_*`) son sintéticos y nunca salen de tu navegador.
-- **Cookies analíticas opcionales (RGPD / Consent Mode v2):** Google Analytics 4 permanece desactivado salvo aceptación explícita en el banner de consentimiento.
+- **Cookies analíticas opcionales (RGPD / Consent Mode v2):** cuando configuras `GA_MEASUREMENT_ID` en GitHub Actions, el despliegue inyecta Google Consent Mode v2 en `<head>` con `analytics_storage: "denied"` por defecto (cero cookies ni `page_view` hasta que el usuario pulse «Aceptar» en el banner).
 
 ---
 
@@ -208,7 +208,7 @@ openabaplab/
 ```
 
 - **Privacy by design:** all fixtures (`ZLAB_*`) are synthetic and stay inside your browser.
-- **Optional analytics cookies (GDPR / Consent Mode v2):** Google Analytics 4 stays disabled unless explicitly accepted.
+- **Optional analytics cookies (GDPR / Consent Mode v2):** when `GA_MEASUREMENT_ID` is configured in GitHub Actions, the Pages deploy injects Google Consent Mode v2 in `<head>` with `analytics_storage: "denied"` by default (zero cookies or `page_view` hits until the user explicitly accepts in the banner).
 
 ---
 
