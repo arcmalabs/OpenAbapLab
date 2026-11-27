@@ -2,8 +2,8 @@
 
 # OpenABAP Lab
 
-**Aprende, practica y depura ABAP moderno, Open CDS, RAP y OpenUI5 directamente en tu navegador — gratis, abierto y sin servidores.**  
-*Learn, practice, and debug modern ABAP, Open CDS, RAP, and OpenUI5 right in your browser — free, open-source, and 100% serverless.*
+**Aprende, practica y depura ABAP moderno, Open CDS, RAP y OpenUI5 directamente en tu navegador — abierto y sin servidores.**  
+*Learn, practice, and debug modern ABAP, Open CDS, RAP, and OpenUI5 right in your browser — open-source, and 100% serverless.*
 
 [Español](#español) · [English](#english) · [Capturas / Snapshots](#capturas-de-pantalla--application-snapshots) · [Licencia / License](#licencia--license)
 
@@ -105,8 +105,8 @@ npm run typecheck
 npm run build:runtime
 ```
 
-#### Despliegue gratuito en GitHub Pages
-Activa **Settings → Pages → Source: GitHub Actions** en la rama `main`. El workflow [.github/workflows/deploy-github-pages.yml](.github/workflows/deploy-github-pages.yml) compila el motor y publica `public/openui5/` automáticamente. Si deseas activar GA4 *opt-in*, define `GA_MEASUREMENT_ID` (`G-XXXXXXXXXX`) en **Actions → Variables**.
+#### Despliegue gratuito en GitHub Pages:
+Activa **Settings → Pages → Source: GitHub Actions** en la rama `main`. El workflow [.github/workflows/deploy-github-pages.yml](.github/workflows/deploy-github-pages.yml) compila el motor y publica `public/openui5/` automáticamente. Si tienes curiosidad (como yo) por ver quien visita la herramienta debes activar GA4 *opt-in*, define `GA_MEASUREMENT_ID` (`G-XXXXXXXXXX`) en **Actions → Variables**.
 
 ---
 
@@ -214,7 +214,7 @@ npm run build:runtime
 ```
 
 #### Free GitHub Pages Deployment
-Enable **Settings → Pages → Source: GitHub Actions** on `main`. [.github/workflows/deploy-github-pages.yml](.github/workflows/deploy-github-pages.yml) builds the runtime and publishes `public/openui5/`. Optionally set `GA_MEASUREMENT_ID` (`G-XXXXXXXXXX`) under **Actions → Variables** for opt-in Google Analytics 4.
+Enable **Settings → Pages → Source: GitHub Actions** on `main`. [.github/workflows/deploy-github-pages.yml](.github/workflows/deploy-github-pages.yml) builds the runtime and publishes `public/openui5/`. If you're curious (like me) about who visits the tool, you need to enable GA4 opt-in by setting `GA_MEASUREMENT_ID` (`G-XXXXXXXXXX`) under **Actions → Variables** for opt-in Google Analytics 4.
 
 ---
 
@@ -232,38 +232,35 @@ Enable **Settings → Pages → Source: GitHub Actions** on `main`. [.github/wor
 
 ## Capturas de pantalla / Application Snapshots
 
-> _Guarda tus capturas en `docs/screenshots/` y quita las comillas invertidas (`` ` ``) de cada enlace de imagen para mostrarlas._  
-> _Save your screenshots in `docs/screenshots/` and remove the backticks (`` ` ``) around each image link to display them._
-
 ### 1. IDE Sandbox ABAP y Repositorio SE80 / ABAP Sandbox IDE & SE80 Repository
 _Vista principal con menú superior, árbol SE80 (`ZLAB_AGORA`), editor ABAP y salida Open ALV._  
 _Main workspace showing top menu bar, SE80 tree (`ZLAB_AGORA`), ABAP editor, and Open ALV output._
 
-`![OpenABAP Lab — IDE Sandbox](docs/screenshots/01-ide-sandbox.png)`
+![OpenABAP Lab — IDE Sandbox](docs/screenshots/01-ide-sandbox.png)
 
 ### 2. Depurador interactivo `/h`, Memoria y Traza `ST05`/`SAT` / Interactive `/h` Debugger, Memory & `ST05`/`SAT` Trace
 _Ejecución detenida en breakpoint con inspección de variables en memoria y pestaña de trazas `ST05` / `SAT`._  
 _Paused execution at a breakpoint with live memory inspector and `ST05` / `SAT` trace panel._
 
-`![OpenABAP Lab — Debugger and Trace](docs/screenshots/02-debugger-trace.png)`
+![OpenABAP Lab — Debugger and Trace](docs/screenshots/02-debugger-trace.png)
 
 ### 3. Workbench DDIC (`SE11`/`SE91`) y Vistas Open CDS / DDIC Workbench (`SE11`/`SE91`) & Open CDS Views
 _Gestión de tablas `ZLAB_*`, dominios, elementos de datos, mensajes `SE91` y previsualización de vistas Open CDS._  
 _`ZLAB_*` tables, domains, data elements, `SE91` message classes, and live Open CDS preview._
 
-`![OpenABAP Lab — DDIC and Open CDS](docs/screenshots/03-workbench-ddic-cds.png)`
+![OpenABAP Lab — DDIC and Open CDS](docs/screenshots/03-workbench-ddic-cds.png)
 
 ### 4. RAP (`BDEF`/EML), Fiori Elements y OData v4 / RAP (`BDEF`/EML), Fiori Elements & OData v4
 _Behavior Definition, List Report + Object Page con acciones RAP y simulador OData v4._  
 _Behavior Definition, List Report + Object Page with RAP actions, and OData v4 explorer._
 
-`![OpenABAP Lab — RAP and Fiori Elements](docs/screenshots/04-rap-fiori-odata.png)`
+![OpenABAP Lab — RAP and Fiori Elements](docs/screenshots/04-rap-fiori-odata.png)
 
 ### 5. Autorizaciones `PFCG`/`SU53` y Transportes `SE09` / `PFCG`/`SU53` Authorizations & `SE09` Transports
 _Perfiles de autorización simulados, registro `SU53` y control de calidad antes de liberar transportes._  
 _Simulated authorization profiles, `SU53` audit log, and transport release quality gate._
 
-`![OpenABAP Lab — PFCG and Transports](docs/screenshots/05-pfcg-se09.png)`
+![OpenABAP Lab — PFCG and Transports](docs/screenshots/05-pfcg-se09.png)
 
 ---
 
