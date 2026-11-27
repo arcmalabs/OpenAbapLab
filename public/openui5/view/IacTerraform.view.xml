@@ -15,7 +15,6 @@
             <SegmentedButtonItem key="Todos" text="{i18n>commonAll}" />
             <SegmentedButtonItem key="AWS Terraform" text="AWS Terraform" />
             <SegmentedButtonItem key="Contenedores" text="{i18n>iacCatContainers}" />
-            <SegmentedButtonItem key="Kubernetes" text="Kubernetes" />
             <SegmentedButtonItem key="CI/CD y Docs" text="{i18n>iacCatCicdDocs}" />
           </items>
         </SegmentedButton>

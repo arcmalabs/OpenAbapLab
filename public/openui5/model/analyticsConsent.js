@@ -25,7 +25,7 @@ sap.ui.define([], function () {
 
     var sFound = "";
 
-    // 1. URL query parameter (?ga=G-XXXXXXXXXX) passed from Next.js host or link
+    // 1. URL query parameter (?ga=G-XXXXXXXXXX) passed via link or static host
     try {
       var oParams = new URLSearchParams(window.location.search || "");
       sFound = sanitizeGaId(oParams.get("ga"));

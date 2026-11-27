@@ -7,18 +7,37 @@ sap.ui.define([
 
   var ENV_PROFILES = {
     dev: {
-      summary: "Desarrollo individual con motor dual (navegador + Fargate), TTL extendido y costo mínimo en Aurora Serverless v2 (0.5–1 ACU).",
-      tfvars: "environment     = \"dev\"\naws_region      = \"eu-west-1\"\ntask_cpu        = 256\ntask_memory     = 512\nmax_steps       = 25000\nmax_debug_steps = 1500\ntimeout_ms      = 1000\naurora_max_acu  = 1"
+      summary: "Hosting estático en AWS S3 privado + CloudFront (OAC) sin backend ni BD; caché corta para iteración rápida y destrucción segura habilitada.",
+      tfvars: "environment         = \"dev\"\naws_region          = \"eu-west-1\"\nprice_class         = \"PriceClass_100\"\ndefault_ttl_seconds = 60\nforce_destroy       = true\nga_measurement_id   = \"\""
     },
     test: {
-      summary: "Entorno efímero de CI/CD para pruebas de integración, paridad ABAP/CDS y regresión con purga tras cada pipeline.",
-      tfvars: "environment     = \"test\"\naws_region      = \"eu-west-1\"\ntask_cpu        = 512\ntask_memory     = 1024\nmax_steps       = 25000\nmax_debug_steps = 1500\ntimeout_ms      = 2000\naurora_max_acu  = 2"
+      summary: "Entorno estático efímero de validación CI/CD (S3 + CloudFront OAC) para pruebas de bundle OpenUI5/TypeScript y purga automática tras pipeline.",
+      tfvars: "environment         = \"test\"\naws_region          = \"eu-west-1\"\nprice_class         = \"PriceClass_100\"\ndefault_ttl_seconds = 300\nforce_destroy       = true\nga_measurement_id   = \"\""
     },
     demo: {
-      summary: "Talleres y formación multiusuario (R/3 clásico a ABAP Cloud + /h) con restauración automática cada 30 min y backups diarios.",
-      tfvars: "environment     = \"demo\"\naws_region      = \"eu-west-1\"\ntask_cpu        = 512\ntask_memory     = 512\nmax_steps       = 25000\nmax_debug_steps = 1500\ntimeout_ms      = 1000\naurora_max_acu  = 4"
+      summary: "Distribución pública o institucional de alta disponibilidad en CDN (S3 + CloudFront TLS 1.3 + cabeceras de seguridad) con coste mínimo y protección contra borrado.",
+      tfvars: "environment         = \"demo\"\naws_region          = \"eu-west-1\"\nprice_class         = \"PriceClass_200\"\ndefault_ttl_seconds = 3600\nforce_destroy       = false\nga_measurement_id   = \"\""
     }
   };
+
+  function buildStaticRunbook(sEnv) {
+    return (
+      "# 1. Compilar el motor ABAP 100% navegador\n" +
+      "npm run build:runtime\n\n" +
+      "# 2. Desplegar hosting estático en AWS (S3 privado + CloudFront OAC, vía OIDC)\n" +
+      "cd infra/terraform\n" +
+      "terraform init -reconfigure\n" +
+      "terraform plan  -var-file=\"env/" + sEnv + ".tfvars\"\n" +
+      "terraform apply -var-file=\"env/" + sEnv + ".tfvars\"\n\n" +
+      "# 3. Publicar activos estáticos OpenUI5 e invalidar caché CDN\n" +
+      "BUCKET=$(terraform output -raw s3_bucket_name)\n" +
+      "DIST_ID=$(terraform output -raw cloudfront_distribution_id)\n" +
+      "aws s3 sync ../../public/openui5/ \"s3://${BUCKET}/\" --delete\n" +
+      "aws cloudfront create-invalidation --distribution-id \"${DIST_ID}\" --paths \"/*\"\n\n" +
+      "# 4. Destrucción limpia del entorno\n" +
+      "terraform destroy -var-file=\"env/" + sEnv + ".tfvars\""
+    );
+  }
 
   return Controller.extend("openabap.lab.controller.IacTerraform", {
     formatter: formatter,
@@ -83,19 +102,7 @@ sap.ui.define([
       oModel.setProperty("/envProfile", sEnv);
       oModel.setProperty("/envSummary", oProfile.summary);
       oModel.setProperty("/envTfvars", oProfile.tfvars);
-      oModel.setProperty(
-        "/envRunbook",
-        "# 1. Inicializar y desplegar entorno en AWS (OIDC, sin claves estáticas)\n" +
-        "cd infra/terraform\n" +
-        "terraform init -reconfigure\n" +
-        "terraform plan  -var-file=\"env/" + sEnv + ".tfvars\" -var=\"image_tag=v1.0.0\"\n" +
-        "terraform apply -var-file=\"env/" + sEnv + ".tfvars\" -var=\"image_tag=v1.0.0\"\n\n" +
-        "# 2. Verificar salud y restaurar estado limpio (< 60s)\n" +
-        "curl -s \"https://lab.ejemplo.internal/api/health\"\n" +
-        "curl -X DELETE \"https://lab.ejemplo.internal/api/sandbox/odata/v4/Orders?reset=true\"\n\n" +
-        "# 3. Destrucción segura\n" +
-        "terraform destroy -var-file=\"env/" + sEnv + ".tfvars\" -var=\"image_tag=v1.0.0\""
-      );
+      oModel.setProperty("/envRunbook", buildStaticRunbook(sEnv));
     }
   });
 });

@@ -1,25 +1,16 @@
 {
-  "name": "ai-studio-applet",
-  "version": "0.1.0",
+  "name": "openabap-lab",
+  "version": "1.0.0",
+  "description": "Clean-room, 100% browser-based educational lab for modern ABAP, Open CDS, RAP, OData v4, and OpenUI5.",
+  "license": "Apache-2.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "node scripts/build-abap-browser-runtime.mjs && next build",
     "build:runtime": "node scripts/build-abap-browser-runtime.mjs",
-    "start": "next start",
-    "lint": "eslint ."
-  },
-  "dependencies": {
-    "next": "^15.4.9",
-    "react": "^19.2.1",
-    "react-dom": "^19.2.1"
+    "build": "npm run build:runtime",
+    "typecheck": "tsc --noEmit",
+    "serve": "python3 -m http.server 8080 --directory public/openui5"
   },
   "devDependencies": {
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "9.39.1",
-    "eslint-config-next": "16.0.8",
-    "typescript": "5.9.3"
+    "typescript": "^5.9.3"
   }
 }

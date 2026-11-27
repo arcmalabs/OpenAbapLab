@@ -66,7 +66,7 @@ export function lintAbapCode(code: string): LintIssue[] {
           ruleId: 'SEC-001',
           severity: 'error',
           message: `${pattern.label}. Está prohibido incluir credenciales o PII en el sandbox.`,
-          suggestion: 'Inyecta secretos mediante AWS Secrets Manager o variables sintéticas de prueba.',
+          suggestion: 'Usa únicamente variables o datos sintéticos de prueba (nunca credenciales, secretos ni PII real).',
         });
       }
     }
