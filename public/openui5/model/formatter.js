@@ -68,16 +68,16 @@ sap.ui.define([], function () {
     },
 
     trialParityState: function (sParity) {
-      if (sParity === "Superior al Trial" || sParity === "Paridad Alta") { return "Success"; }
-      if (sParity === "Equivalente Clean-Room") { return "Information"; }
+      if (sParity === "Ventaja de Acceso" || sParity === "Cobertura Educativa") { return "Success"; }
+      if (sParity === "Simulación Pedagógica") { return "Information"; }
       if (sParity === "Parcial") { return "Warning"; }
       return "Error";
     },
 
     trialParityIcon: function (sParity) {
-      if (sParity === "Superior al Trial") { return "sap-icon://trend-up"; }
-      if (sParity === "Paridad Alta") { return "sap-icon://sys-enter-2"; }
-      if (sParity === "Equivalente Clean-Room") { return "sap-icon://accept"; }
+      if (sParity === "Ventaja de Acceso") { return "sap-icon://trend-up"; }
+      if (sParity === "Cobertura Educativa") { return "sap-icon://sys-enter-2"; }
+      if (sParity === "Simulación Pedagógica") { return "sap-icon://learning-assistant"; }
       if (sParity === "Parcial") { return "sap-icon://alert"; }
       return "sap-icon://locked";
     }

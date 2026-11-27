@@ -15,7 +15,8 @@ sap.ui.define([
   "sap/m/ObjectStatus",
   "sap/ui/core/Item",
   "openabap/lab/model/windowBus",
-  "openabap/lab/model/apiClient"
+  "openabap/lab/model/apiClient",
+  "openabap/lab/model/repositoryDb"
 ], function (
   Controller,
   MessageToast,
@@ -33,7 +34,8 @@ sap.ui.define([
   ObjectStatus,
   Item,
   windowBus,
-  apiClient
+  apiClient,
+  repositoryDb
 ) {
   "use strict";
 
@@ -989,16 +991,50 @@ sap.ui.define([
     },
 
     // ======================== TRANSPORTES Y CALIDAD (CTS / ATC) ========================
+    _loadUserRepoObjects: function () {
+      if (!repositoryDb || typeof repositoryDb.getAllObjects !== "function") {
+        return Promise.resolve([]);
+      }
+      return repositoryDb.getAllObjects()
+        .then(function (aObjects) {
+          return (Array.isArray(aObjects) ? aObjects : []).map(function (o) {
+            return {
+              id: o.id || "",
+              name: o.name || o.techName || "",
+              techName: o.techName || "",
+              objectType: o.objectType || "PROG",
+              packageName: o.packageName || "$TMP",
+              code: typeof o.code === "string" ? o.code : "",
+              custom: o.custom !== false,
+              storage: o.storage || "indexeddb"
+            };
+          }).filter(function (o) {
+            return o.code.trim().length > 0;
+          });
+        })
+        .catch(function () {
+          return [];
+        });
+    },
+
     onRunGlobalAtcCheck: function () {
-      apiClient.workbenchPost({ action: "check_transport" })
+      this._loadUserRepoObjects()
+        .then(function (aUserObjects) {
+          return apiClient.workbenchPost({
+            action: "check_transport",
+            userObjects: aUserObjects
+          });
+        })
         .then(function (resp) {
           var data = resp.data || {};
           var oWb = this.getView().getModel("workbench");
           oWb.setProperty("/atcResults", data.details || []);
           var oSum = data.summary || {};
+          var iCustomChecked = oSum.userObjectsChecked || 0;
+          var sCustomInfo = iCustomChecked > 0 ? (" · " + iCustomChecked + " obj. SE80 local") : "";
           var sText = data.readyToRelease
-            ? "APROBADO PARA LIBERAR · " + (oSum.totalTestsPassed || 0) + " Unit Tests OK · 0 errores Clean ABAP"
-            : "BLOQUEADO · Revisar hallazgos antes de liberar";
+            ? "APROBADO PARA LIBERAR · " + (oSum.totalTestsPassed || 0) + " Unit Tests OK · 0 errores Clean ABAP" + sCustomInfo
+            : "BLOQUEADO · Revisar hallazgos antes de liberar (" + (oSum.totalLintErrors || 0) + " errores lint, " + (oSum.totalTestsFailed || 0) + " tests fallidos" + sCustomInfo + ")";
           oWb.setProperty("/atcSummaryText", sText);
           oWb.setProperty("/atcSummaryState", data.readyToRelease ? "Success" : "Error");
           this._setStatus("Chequeo global ATC + ABAP Unit completado: " + sText, data.readyToRelease ? "Success" : "Warning");
@@ -1009,7 +1045,14 @@ sap.ui.define([
     onReleaseActiveTransport: function () {
       var oWb = this.getView().getModel("workbench");
       var sTrId = oWb.getProperty("/activeTransportId") || "ZLABK900001";
-      apiClient.workbenchPost({ action: "release_transport", transportId: sTrId })
+      this._loadUserRepoObjects()
+        .then(function (aUserObjects) {
+          return apiClient.workbenchPost({
+            action: "release_transport",
+            transportId: sTrId,
+            userObjects: aUserObjects
+          });
+        })
         .then(function (resp) {
           if (!resp.ok) {
             this._setStatus((resp.data && resp.data.error) || "Error liberando orden", "Error");

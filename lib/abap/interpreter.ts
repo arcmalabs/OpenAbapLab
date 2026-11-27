@@ -115,6 +115,7 @@ interface ClassDef {
   instanceAttrs: Record<string, unknown>;
   staticAttrs: Record<string, unknown>;
   methods: Record<string, MethodDef>;
+  aliases?: Record<string, string>;
   events?: Record<string, MethodParamDef[]>;
 }
 
@@ -983,6 +984,7 @@ class AbapRuntime {
   functions: Record<string, FunctionDef> = Object.create(null);
   includes: Record<string, string> = Object.create(null);
   structTypes: Record<string, Record<string, unknown>> = Object.create(null);
+  scalarTypes: Record<string, string> = Object.create(null);
   tableTypes: Set<string> = new Set();
   globalScope: Record<string, unknown> = Object.create(null);
   staticVars: Record<string, Record<string, unknown>> = Object.create(null);
@@ -2152,6 +2154,12 @@ class AbapRuntime {
         continue;
       }
 
+      const scalarTypeMatch = t.match(/^TYPES\s+(\w+)\s+TYPE\s+(\w+)/i);
+      if (scalarTypeMatch) {
+        this.scalarTypes[scalarTypeMatch[1].toLowerCase()] = scalarTypeMatch[2].toLowerCase();
+        continue;
+      }
+
       const ifaceMatch = t.match(/^INTERFACES\s+(\w+)/i);
       if (ifaceMatch) {
         const ifaceName = ifaceMatch[1].toLowerCase();
@@ -2188,6 +2196,8 @@ class AbapRuntime {
       if (aliasMatch) {
         const aliasName = aliasMatch[1].toLowerCase();
         const targetMember = aliasMatch[2].toLowerCase();
+        if (!def.aliases) def.aliases = Object.create(null);
+        def.aliases![aliasName] = targetMember;
         if (def.methods[targetMember]) {
           def.methods[aliasName] = def.methods[targetMember];
         }
@@ -2195,7 +2205,7 @@ class AbapRuntime {
       }
 
       const dataMatch = t.match(
-        /^(CLASS-DATA|DATA|CONSTANTS)\s+(\w+)\s+TYPE\s+(?:(?:(?:STANDARD|SORTED|HASHED)\s+)?(TABLE)\s+OF\s+(\w+)(?:\s+WITH\s+.*)?|REF\s+TO\s+(\w+)|([^\s]+))(?:\s+VALUE\s+(.+))?/i
+        /^(CLASS-DATA|DATA|CONSTANTS)\s+(\w+)\s+TYPE\s+(?:(?:(?:STANDARD|SORTED|HASHED)\s+)?(TABLE)\s+OF\s+(\w+)(?:\s+WITH\s+.*)?|REF\s+TO\s+(\w+)|(\w+)(?:\s+LENGTH\s+\d+)?(?:\s+DECIMALS\s+\d+)?)(?:\s+VALUE\s+(.+))?$/i
       );
       if (dataMatch) {
         const kw = dataMatch[1].toUpperCase();
@@ -2277,7 +2287,7 @@ class AbapRuntime {
         continue;
       }
       const dataMatch = t.match(
-        /^(CLASS-DATA|DATA|CONSTANTS)\s+(\w+)\s+TYPE\s+(?:(?:(?:STANDARD|SORTED|HASHED)\s+)?(TABLE)\s+OF\s+(\w+)(?:\s+WITH\s+.*)?|REF\s+TO\s+(\w+)|([^\s]+))(?:\s+VALUE\s+(.+))?/i
+        /^(CLASS-DATA|DATA|CONSTANTS)\s+(\w+)\s+TYPE\s+(?:(?:(?:STANDARD|SORTED|HASHED)\s+)?(TABLE)\s+OF\s+(\w+)(?:\s+WITH\s+.*)?|REF\s+TO\s+(\w+)|(\w+)(?:\s+LENGTH\s+\d+)?(?:\s+DECIMALS\s+\d+)?)(?:\s+VALUE\s+(.+))?$/i
       );
       if (dataMatch) {
         const kw = dataMatch[1].toUpperCase();
@@ -2336,7 +2346,7 @@ class AbapRuntime {
       if (!currentKind || !part.trim()) continue;
 
       const paramRegex =
-        /(?:VALUE\(\s*(\w+)\s*\)|(\w+))\s+TYPE\s+(?:REF\s+TO\s+|(?:STANDARD|SORTED|HASHED)\s+TABLE\s+OF\s+)?(\w+)(?:\s+DEFAULT\s+('[^']*'|[^\s]+))?/gi;
+        /(?:VALUE\(\s*(\w+)\s*\)|(\w+))\s+TYPE\s+(?:REF\s+TO\s+|(?:STANDARD|SORTED|HASHED)\s+TABLE\s+OF\s+)?(\w+)(?:\s+LENGTH\s+\d+)?(?:\s+DECIMALS\s+\d+)?(?:\s+DEFAULT\s+('[^']*'|[^\s]+))?/gi;
       let match: RegExpExecArray | null;
       while ((match = paramRegex.exec(part)) !== null) {
         const pName = (match[1] || match[2]).toLowerCase();
@@ -2372,7 +2382,7 @@ class AbapRuntime {
           ? this.interfaces[mName.split('~')[0]]?.methods[mName.split('~')[1]]
           : undefined;
         const existing = def.methods[mName] ?? this.findInheritedMethod(def.parent, mName) ?? ifaceFallback;
-        def.methods[mName] = {
+        const compiledMethod: MethodDef = {
           name: mName,
           isStatic: existing?.isStatic ?? false,
           isTesting: existing?.isTesting ?? false,
@@ -2380,6 +2390,23 @@ class AbapRuntime {
           forEvent: existing?.forEvent,
           body: compileBlock(body.slice(i + 1, endIdx)),
         };
+        def.methods[mName] = compiledMethod;
+        // Keep ALIASES in this class and inherited aliases synchronized with the implemented/redefined method
+        let curCls: ClassDef | undefined = def;
+        const visitedAlias = new Set<string>();
+        while (curCls && !visitedAlias.has(curCls.name)) {
+          visitedAlias.add(curCls.name);
+          if (curCls.aliases) {
+            for (const [aliasKey, targetKey] of Object.entries(curCls.aliases)) {
+              if (targetKey === mName) {
+                def.methods[aliasKey] = compiledMethod;
+              } else if (aliasKey === mName) {
+                def.methods[targetKey] = compiledMethod;
+              }
+            }
+          }
+          curCls = curCls.parent ? this.classes[curCls.parent] : undefined;
+        }
         i = endIdx + 1;
         continue;
       }
@@ -2463,6 +2490,7 @@ class AbapRuntime {
     const clean = typeName.toLowerCase().trim();
     if (this.tableTypes.has(clean)) return [];
     if (this.structTypes[clean]) return { ...this.structTypes[clean] };
+    if (this.scalarTypes[clean]) return defaultValueForType(this.scalarTypes[clean]);
     return defaultValueForType(clean);
   }
 
@@ -3379,8 +3407,10 @@ class AbapRuntime {
       return;
     }
 
-    // TYPES <name> TYPE <simple>
-    if (/^TYPES\s+\w+\s+TYPE\s+/i.test(t)) {
+    // TYPES <name> TYPE <simple> [LENGTH n] [DECIMALS d]
+    const scalarTypeMatch = t.match(/^TYPES\s+(\w+)\s+TYPE\s+(\w+)/i);
+    if (scalarTypeMatch) {
+      this.scalarTypes[scalarTypeMatch[1].toLowerCase()] = scalarTypeMatch[2].toLowerCase();
       return;
     }
 
@@ -4044,14 +4074,16 @@ class AbapRuntime {
       return;
     }
 
-    // READ TABLE <itab> supports both clause orderings:
-    //   READ TABLE itab INTO/ASSIGNING/TRANSPORTING ... INDEX/WITH KEY ...
-    //   READ TABLE itab INDEX/WITH KEY ... INTO/ASSIGNING/TRANSPORTING ...
-    const readTabMatchA = t.match(
+    // READ TABLE <itab> supports both clause orderings and optional BINARY SEARCH:
+    //   READ TABLE itab INTO/ASSIGNING/TRANSPORTING ... INDEX/WITH KEY ... [BINARY SEARCH]
+    //   READ TABLE itab INDEX/WITH KEY ... INTO/ASSIGNING/TRANSPORTING ... [BINARY SEARCH]
+    const hasBinarySearch = /\s+BINARY\s+SEARCH$/i.test(t);
+    const readStmtClean = hasBinarySearch ? t.replace(/\s+BINARY\s+SEARCH$/i, '').trim() : t;
+    const readTabMatchA = readStmtClean.match(
       /^READ\s+TABLE\s+([\w><-]+)\s+(?:INTO\s+(?:DATA\(\s*(\w+)\s*\)|(\w+))|ASSIGNING\s+(?:FIELD-SYMBOL\(\s*<(\w+)>\s*\)|<(\w+)>)|(TRANSPORTING\s+NO\s+FIELDS))\s+(?:INDEX\s+(.+)|WITH\s+(?:TABLE\s+)?KEY\s+(.+))$/i
     );
     const readTabMatchB = !readTabMatchA
-      ? t.match(
+      ? readStmtClean.match(
           /^READ\s+TABLE\s+([\w><-]+)\s+(?:INDEX\s+(.+?)|WITH\s+(?:TABLE\s+)?KEY\s+(.+?))\s+(?:INTO\s+(?:DATA\(\s*(\w+)\s*\)|(\w+))|ASSIGNING\s+(?:FIELD-SYMBOL\(\s*<(\w+)>\s*\)|<(\w+)>)|(TRANSPORTING\s+NO\s+FIELDS))$/i
         )
       : null;
@@ -4069,10 +4101,51 @@ class AbapRuntime {
         const idx = Number(this.evalExpression(indexExpr, scope, self)) - 1;
         if (idx >= 0 && idx < target.length) foundIdx = idx;
       } else if (keyExpr) {
-        const condNorm = keyExpr.replace(/\s+(?=\w+\s*=)/g, ' AND ');
-        foundIdx = target.findIndex(
-          (row) => isPlainRecord(row) && this.evalCondition(condNorm, Object.assign(Object.create(scope), row), self)
-        );
+        const cleanKeyExpr = keyExpr.replace(/\s+BINARY\s+SEARCH\b/gi, '').trim();
+        const singleEqM = hasBinarySearch ? cleanKeyExpr.match(/^(\w+)\s*=\s*(.+)$/) : null;
+        if (hasBinarySearch && singleEqM && !/\s+AND\s+/i.test(cleanKeyExpr)) {
+          const kCol = singleEqM[1].toLowerCase();
+          const kVal = this.evalExpression(singleEqM[2], scope, self);
+          let isSortedAsc = true;
+          for (let si = 1; si < target.length; si++) {
+            const prev = isPlainRecord(target[si - 1]) ? target[si - 1][kCol] : undefined;
+            const curr = isPlainRecord(target[si]) ? target[si][kCol] : undefined;
+            if (typeof prev === 'number' && typeof curr === 'number') {
+              if (prev > curr) { isSortedAsc = false; break; }
+            } else if (String(prev ?? '') > String(curr ?? '')) {
+              isSortedAsc = false; break;
+            }
+          }
+          if (!isSortedAsc) {
+            const warnMsg = `[AVISO SAP REAL] READ TABLE ${tabExpr.toUpperCase()} ... BINARY SEARCH ejecutado sobre tabla NO ordenada por ${kCol.toUpperCase()}: en SAP real puede devolver sy-subrc = 4 aunque el registro exista. Ordena primero con SORT ${tabExpr} BY ${kCol}.`;
+            this.output.push(warnMsg);
+            this.screen.messages.push({ text: warnMsg, type: 'W', line });
+          }
+          let lo = 0;
+          let hi = target.length - 1;
+          while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            const row = target[mid];
+            const midVal = isPlainRecord(row) ? row[kCol] : undefined;
+            const cmp =
+              typeof midVal === 'number' && typeof kVal === 'number'
+                ? midVal - kVal
+                : String(midVal ?? '').localeCompare(String(kVal ?? ''));
+            if (cmp === 0) {
+              foundIdx = mid;
+              break;
+            } else if (cmp < 0) {
+              lo = mid + 1;
+            } else {
+              hi = mid - 1;
+            }
+          }
+        } else {
+          const condNorm = cleanKeyExpr.replace(/\s+(?=\w+\s*=)/g, ' AND ');
+          foundIdx = target.findIndex(
+            (row) => isPlainRecord(row) && this.evalCondition(condNorm, Object.assign(Object.create(scope), row), self)
+          );
+        }
       }
 
       if (foundIdx >= 0) {
@@ -4580,27 +4653,28 @@ class AbapRuntime {
       const driverName = faeMatch[1].toLowerCase();
       const driverTable = this.resolveVariable(faeMatch[1], scope, self);
       if (!Array.isArray(driverTable) || driverTable.length === 0) {
-        scope[targetVar] = isSingle || intoSingleMatch ? {} : [];
-        this.sy.subrc = 4;
-        this.sy.dbcnt = 0;
-        this.recordSqlTrace('SELECT', baseTableName, 0, performance.now() - sqlStart, t);
-        return;
-      }
-      const cleanWhere = whereMatch ? whereMatch[1].replace(/@(\w+)/g, '$1').trim() : '';
-      const matchedMap = new Map<string, SqlRow>();
-      for (const drvRow of driverTable) {
-        this.tick(this.currentLine);
-        const drvScope: Record<string, unknown> = Object.create(scope);
-        drvScope[driverName] = drvRow;
-        for (const row of rows) {
-          const evalScope = Object.assign(Object.create(drvScope), row);
-          if (!cleanWhere || this.evalCondition(cleanWhere, evalScope, self)) {
-            const key = JSON.stringify(row);
-            if (!matchedMap.has(key)) matchedMap.set(key, row);
+        // Authentic SAP ABAP behavior: FOR ALL ENTRIES with an empty driver table
+        // ignores the WHERE clause and reads ALL rows from the database table!
+        const warnText = `[AVISO SAP REAL] FOR ALL ENTRIES IN ${driverName.toUpperCase()} ejecutado con tabla vacía: en SAP real se ignora el WHERE y se leen TODAS las filas de ${baseTableName.toUpperCase()} (${rows.length} filas). Protege siempre con: IF ${driverName} IS NOT INITIAL.`;
+        this.output.push(warnText);
+        this.screen.messages.push({ text: warnText, type: 'W', line: this.currentLine });
+      } else {
+        const cleanWhere = whereMatch ? whereMatch[1].replace(/@(\w+)/g, '$1').trim() : '';
+        const matchedMap = new Map<string, SqlRow>();
+        for (const drvRow of driverTable) {
+          this.tick(this.currentLine);
+          const drvScope: Record<string, unknown> = Object.create(scope);
+          drvScope[driverName] = drvRow;
+          for (const row of rows) {
+            const evalScope = Object.assign(Object.create(drvScope), row);
+            if (!cleanWhere || this.evalCondition(cleanWhere, evalScope, self)) {
+              const key = JSON.stringify(row);
+              if (!matchedMap.has(key)) matchedMap.set(key, row);
+            }
           }
         }
+        rows = Array.from(matchedMap.values());
       }
-      rows = Array.from(matchedMap.values());
     } else if (whereMatch) {
       const cleanWhere = whereMatch[1].replace(/@(\w+)/g, '$1').trim();
       rows = rows.filter((row) => this.evalCondition(cleanWhere, Object.assign(Object.create(scope), row), self));
@@ -7086,6 +7160,9 @@ class AbapRuntime {
         return undefined;
       }
       if (methodName === 'display' || methodName === 'write' || methodName === 'write_text' || methodName === 'write_data') {
+        if (methodName === 'display' && !binding.hasPositional && Object.keys(binding.importing).length === 0) {
+          return undefined;
+        }
         const val = binding.hasPositional
           ? binding.positional
           : binding.importing['data'] ?? binding.importing['text'] ?? Object.values(binding.importing)[0];

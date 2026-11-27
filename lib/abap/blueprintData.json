@@ -1,0 +1,680 @@
+{
+  "executiveRecommendation": "Recomendamos usar la Ruta B (OpenABAP Lab — 100% en navegador con OpenUI5 1.120 LTS + motor TypeScript Clean-Room sin backend) como campo de entrenamiento inicial (kilómetro cero) para que juniors, estudiantes y equipos de formación practiquen sintaxis ABAP moderna y clásica, ABAP Unit y conceptos introductorios de DDIC, Open CDS, RAP educativo y OData v4 sin barreras de instalación ni licencias caducadas. OpenABAP Lab NO sustituye un sistema SAP real ni iguala un ABAP Trial oficial: para compilar bajo tipado estricto ABAP, trabajar en Eclipse ADT, validar RAP/HANA productivos o tocar procesos y tablas estándar SAP, el paso natural sigue siendo un sistema SAP licenciado o oficial (Ruta A).",
+  "architectureComponents": [
+    {
+      "id": "ide",
+      "layer": "01. Capa de Experiencia",
+      "name": "IDE Web OpenUI5 MVC, Pantallas Clean-Room, /h y Multi-Ventana",
+      "tech": "OpenUI5 1.120 LTS (Apache-2.0: sap.m, sap.tnt, sap.ui.layout, sap.ui.codeeditor/Ace) + 6 temas + i18n ES/EN + BroadcastChannel",
+      "isolation": "Renderizado 100% con controles OpenUI5 (cero inyección HTML cruda, cero eval()); sincronización entre pestañas local por origen vía BroadcastChannel.",
+      "licenseType": "Propio (Apache-2.0)",
+      "summary": "Workspace MVC con editor Ace, Renderizador de Pantallas Educativas (Selection Screen 1000, Listados FORMAT COLOR, Open ALV Grid con búsqueda/CSV y CALL SCREEN), Depurador /h paso a paso (F5/F6/F7/F8 + Call Stack + Visor de Tablas Internas) y 19 paneles desacoplables en pestañas independientes sincronizadas en vivo.",
+      "controls": [
+        "Cero HTML crudo y cero llamadas a servidor: sincronización en vivo local mediante BroadcastChannel y localStorage",
+        "Escaneo en tiempo real de secretos/PII (SEC-001) y bloqueo de tablas SAP estándar (LEGAL-SAP-TBL)",
+        "Aviso legal permanente no removible (sap.m.MessageStrip) en ventana principal y ventanas desacopladas"
+      ]
+    },
+    {
+      "id": "repo",
+      "layer": "02. Repositorio SE80 Local",
+      "name": "Navegador SE80 en IndexedDB + Portabilidad abapGit",
+      "tech": "IndexedDB del navegador (PROG, CLAS, INTF, INCL, FUGR) + Export/Import .abap/.json/abapGit .zip + 29 ejemplos y cursos ZLAB_AGORA",
+      "isolation": "Aislamiento estricto por origen del navegador para objetos locales ($TMP / Z*), límite de subida 512 KB y purga instantánea con reset.",
+      "licenseType": "Propio (Apache-2.0)",
+      "summary": "Organiza programas, clases, interfaces, includes y grupos de funciones bajo estándar de paquetes ($TMP, ZLAB_AGORA, ZLAB_CORE, ZLAB_SALES, ZLAB_CUSTOM) con itinerario formativo completo de 4 cursos y exportación compatible con abapGit.",
+      "controls": [
+        "Validación estricta de nombres técnicos (Z*/Y*) y paquetes ($TMP/Z*)",
+        "Límite de 512 KB en carga de archivos .abap/.txt/.json sin ejecución automática",
+        "Exportación reproducible abapGit (.abapgit.xml + src/*.abap) sin binarios propietarios .sar/.car"
+      ]
+    },
+    {
+      "id": "runtime",
+      "layer": "03. Runtime Clean-Room en Navegador",
+      "name": "Motor OpenABAP Clean-Room (100% Cliente)",
+      "tech": "Intérprete TypeScript propio sin eval() transpilado a módulo AMD OpenUI5 (abapBrowserRuntime.js) con tsc",
+      "isolation": "Ejecución determinista 100% local en la memoria del navegador del alumno: cero servidor, cero backend Node.js y cero tráfico de código por red.",
+      "licenseType": "Propio (Apache-2.0)",
+      "summary": "Ejecuta un subconjunto educativo amplio de sintaxis ABAP moderna y clásica (60+ funciones built-in, OO educativo, excepciones, tablas internas, ABAP Unit, SQL sintético, LUW, simulación guiada de EML, Open ALV y traza paso a paso /h + ST05/SAT/SU53) con cuotas de 25.000 pasos y 1.500 pasos de depuración.",
+      "controls": [
+        "Cuota determinista de 25.000 pasos, 1.500 pasos de traza /h y timeout de protección anti-bucles",
+        "Cero uso de eval()/Function(), cero acceso a sistema de archivos (OPEN DATASET bloqueado) y cero llamadas externas",
+        "Cero dependencias de runtime en npm (solo TypeScript en devDependencies para compilar el bundle)"
+      ]
+    },
+    {
+      "id": "workbench",
+      "layer": "04. Workbench DDIC, Open CDS, RAP y OData v4",
+      "name": "OpenABAP Workbench 100% Cliente (localStorage)",
+      "tech": "DDIC (SE11/SE16N/SE91) + Open CDS (DDL) + RAP BDEF/EML educativo + Service Bindings OASIS OData v4 + Fiori Elements + PFCG/SU53 + SE09/ATC",
+      "isolation": "Almacenamiento local aislado por estudiante (localStorage con límite seguro de 2 MB y protección contra prototype pollution), limitado exclusivamente a tablas sintéticas ZLAB_*.",
+      "licenseType": "Propio (Apache-2.0)",
+      "summary": "Modela tablas DDIC, dominios, elementos de datos y mensajes SE91, activa vistas Open CDS con JOIN/CASE/GROUP BY, define comportamientos RAP (BDEF), previsualiza List Report + Object Page Fiori Elements, simula perfiles PFCG/SU53 y ejecuta ATC antes de liberar transportes SE09.",
+      "controls": [
+        "Política estricta cero PII y cero tablas estándar SAP (MARA, VBAK, BSEG bloqueadas)",
+        "Tope seguro de 35 tablas y 200 filas por tabla sintética en memoria local",
+        "Restauración instantánea a estado limpio vía seed/reset en < 1 segundo"
+      ]
+    },
+    {
+      "id": "hosting",
+      "layer": "05. Distribución Estática, CI/CD y Privacidad",
+      "name": "Hosting Estático CDN (GitHub Pages / AWS S3+CloudFront / Nginx) y CI",
+      "tech": "GitHub Actions + GitHub Pages · Terraform opcional (AWS S3 privado + CloudFront OAC TLS 1.3) · Dockerfile Nginx non-root · Opt-in GA4 (RGPD)",
+      "isolation": "Solo entrega de archivos estáticos inmutables (HTML/JS/XML/CSS) sobre HTTPS/TLS 1.3 con cabeceras de seguridad; sin puertos de backend ni credenciales de BD.",
+      "licenseType": "Terceros Open Source",
+      "summary": "Compila el runtime TypeScript, valida sintaxis JS/XML de OpenUI5 y despliega public/openui5/ de forma gratuita en GitHub Pages o en infraestructura estática propia (AWS S3 + CloudFront OAC o contenedor Nginx sin privilegios).",
+      "controls": [
+        "Despliegue sin claves estáticas (OIDC en GitHub Actions / AWS) y cero servidores que parchear",
+        "Consentimiento explícito opt-in (Consent Mode v2 / RGPD) antes de cargar Google Analytics 4",
+        "Verificación automática en CI (tsc --noEmit, build:runtime, sintaxis OpenUI5 y Gitleaks)"
+      ]
+    }
+  ],
+  "routeComparison": [
+    {
+      "dimension": "Base legal y licenciamiento",
+      "routeA": "Requiere aceptación explícita de EULA / licencia oficial SAP (BTP Free Tier/Trial o ABAP Cloud Developer Trial). Uso estrictamente no productivo.",
+      "routeB": "100% código propio (Apache-2.0) y dependencias open source mínimas verificadas (OpenUI5 Apache-2.0, Ace BSD-3-Clause, TypeScript Apache-2.0 solo en build). Cero binarios ni esquemas SAP."
+    },
+    {
+      "dimension": "Ciclo de vida y expiración",
+      "routeA": "Licencias trial expiran periódicamente (p. ej. 90 días en Developer Trial); renovación solo por canales oficiales SAP. Prohibido extender o parchear expiración.",
+      "routeB": "Sin vencimiento artificial de licencias. Ejecución permanente 100% en el navegador, offline o desde hosting estático sin mantenimiento de servidores."
+    },
+    {
+      "dimension": "Compatibilidad funcional y formativa",
+      "routeA": "Alta fidelidad en ABAP Cloud, RAP EML productivo, CDS/HANA reales y APIs liberadas (según edición oficial). Limitado a términos del trial.",
+      "routeB": "Cobertura educativa completa desde R/3 y ABAP clásico (pantallas de selección, listados FORMAT COLOR, Open ALV, depurador /h F5–F8) hasta ABAP OO, ABAP Unit, SQL sintético, Workbench DDIC/SE91/Open CDS, RAP BDEF/EML educativo, Fiori Elements, PFCG/SU53 y OData v4. Sin binarios SAP GUI ni tablas estándar SAP."
+    },
+    {
+      "dimension": "Requisitos de cómputo y coste de infraestructura",
+      "routeA": "Alto consumo (32 GB RAM y 4–8 vCPU para AS ABAP / HANA Express oficial; coste mensual elevado y arranque de 10–25 min).",
+      "routeB": "Cero backend y cero base de datos: 0 € en GitHub Pages o < 5 USD/mes en AWS S3 + CloudFront CDN para miles de alumnos. Arranque en < 1 segundo."
+    },
+    {
+      "dimension": "Persistencia y restauración a estado limpio",
+      "routeA": "Lenta: requiere recrear volumen EBS/contenedor desde imagen oficial descargada por el usuario autorizado (15–30 min).",
+      "routeB": "Instantánea y aislada por alumno: proyectos SE80 en IndexedDB, Workbench en localStorage (con descarga/subida .abap, .json y abapGit .zip) y botón reset que limpia todo en < 1 segundo."
+    },
+    {
+      "dimension": "Caso de uso recomendado",
+      "routeA": "Validación puntual de objetos RAP/AMDP productivos, transacciones estándar SAP o certificaciones por usuarios registrados bajo EULA oficial.",
+      "routeB": "Formación integral (R/3 clásico a ABAP Cloud), bootcamps, universidades, entrevistas técnicas, katas Clean ABAP, TDD con ABAP Unit, talleres /h y laboratorios zero-install."
+    }
+  ],
+  "quotaModel": [
+    {
+      "resource": "Ejecución de cómputo ABAP",
+      "dev": "100% Navegador",
+      "test": "100% Navegador",
+      "demo": "100% Navegador",
+      "policy": "Cero backend ni costes de CPU en servidor; aislamiento nativo por pestaña/origen del navegador"
+    },
+    {
+      "resource": "Cuota de pasos ABAP / Traza /h",
+      "dev": "25.000 / 1.500",
+      "test": "25.000 / 1.500",
+      "demo": "25.000 / 1.500",
+      "policy": "Contador determinista anti-bucles infinitos y tope seguro de pasos en el intérprete TypeScript"
+    },
+    {
+      "resource": "Tablas DDIC / Filas sintéticas ZLAB_*",
+      "dev": "35 / 200 filas",
+      "test": "35 / 200 filas",
+      "demo": "35 / 200 filas",
+      "policy": "Límites seguros en database.ts + protección contra prototype pollution en cada operación"
+    },
+    {
+      "resource": "Estado Workbench (localStorage)",
+      "dev": "Máx. 2 MB",
+      "test": "Máx. 2 MB",
+      "demo": "Máx. 2 MB",
+      "policy": "Validación de tamaño al hidratar el estado local; botón reset limpia el estado en < 1 s"
+    },
+    {
+      "resource": "Subida de ficheros SE80 (IndexedDB)",
+      "dev": "512 KB / fichero",
+      "test": "512 KB / fichero",
+      "demo": "512 KB / fichero",
+      "policy": "Validación de extensión (.abap/.txt/.json) y tamaño máximo antes de parsear en cliente"
+    },
+    {
+      "resource": "Caché CDN Hosting Estático (TTL)",
+      "dev": "60 s",
+      "test": "300 s",
+      "demo": "3.600 s",
+      "policy": "CloudFront OAC / GitHub Pages con TLS 1.3 e invalidación instantánea en cada despliegue"
+    }
+  ],
+  "iacArtifacts": [
+    {
+      "id": "tf-main",
+      "path": "infra/terraform/main.tf",
+      "title": "AWS S3 Privado + CloudFront OAC (Hosting Estático TLS 1.3)",
+      "category": "AWS Terraform",
+      "language": "hcl",
+      "summary": "Infraestructura mínima y sin servidor para publicar public/openui5/: bucket S3 privado cifrado, Origin Access Control (OAC), CloudFront HTTPS/TLS 1.3 y cabeceras de seguridad. Cero VPC, cero ECS y cero RDS.",
+      "content": "terraform {\n  required_version = \">= 1.8.0\"\n\n  required_providers {\n    aws = {\n      source  = \"hashicorp/aws\"\n      version = \"~> 5.70\"\n    }\n  }\n}\n\nprovider \"aws\" {\n  region = var.aws_region\n\n  default_tags {\n    tags = {\n      Project     = \"openabap-lab\"\n      Environment = var.environment\n      ManagedBy   = \"terraform\"\n      Architecture = \"static-client-only\"\n      Compliance  = \"non-sap-open-source-only\"\n      DataClass   = \"synthetic-no-pii\"\n    }\n  }\n}\n\nresource \"aws_s3_bucket\" \"static_site\" {\n  bucket_prefix = \"openabap-lab-${var.environment}-\"\n  force_destroy = var.force_destroy\n}\n\nresource \"aws_s3_bucket_public_access_block\" \"static_site\" {\n  bucket                  = aws_s3_bucket.static_site.id\n  block_public_acls       = true\n  block_public_policy     = true\n  ignore_public_acls      = true\n  restrict_public_buckets = true\n}\n\nresource \"aws_s3_bucket_server_side_encryption_configuration\" \"static_site\" {\n  bucket = aws_s3_bucket.static_site.id\n  rule {\n    apply_server_side_encryption_by_default {\n      sse_algorithm = \"AES256\"\n    }\n  }\n}\n\nresource \"aws_cloudfront_origin_access_control\" \"oac\" {\n  name                              = \"openabap-lab-${var.environment}-oac\"\n  description                       = \"Acceso exclusivo desde CloudFront al bucket S3 estatico\"\n  origin_access_control_origin_type = \"s3\"\n  signing_behavior                  = \"always\"\n  signing_protocol                  = \"sigv4\"\n}\n\nresource \"aws_cloudfront_response_headers_policy\" \"security\" {\n  name = \"openabap-lab-${var.environment}-sec-headers\"\n\n  security_headers_config {\n    strict_transport_security {\n      access_control_max_age_sec = 31536000\n      include_subdomains         = true\n      override                   = true\n    }\n    content_type_options { override = true }\n    frame_options {\n      frame_option = \"SAMEORIGIN\"\n      override     = true\n    }\n    referrer_policy {\n      referrer_policy = \"strict-origin-when-cross-origin\"\n      override        = true\n    }\n  }\n}\n\nresource \"aws_cloudfront_distribution\" \"cdn\" {\n  enabled             = true\n  is_ipv6_enabled     = true\n  default_root_object = \"index.html\"\n  price_class         = var.price_class\n\n  origin {\n    domain_name              = aws_s3_bucket.static_site.bucket_regional_domain_name\n    origin_id                = \"s3-openabap-static\"\n    origin_access_control_id = aws_cloudfront_origin_access_control.oac.id\n  }\n\n  default_cache_behavior {\n    target_origin_id           = \"s3-openabap-static\"\n    viewer_protocol_policy     = \"redirect-to-https\"\n    allowed_methods            = [\"GET\", \"HEAD\", \"OPTIONS\"]\n    cached_methods             = [\"GET\", \"HEAD\"]\n    compress                   = true\n    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id\n    default_ttl                = var.default_ttl_seconds\n    min_ttl                    = 0\n    max_ttl                    = 86400\n\n    forwarded_values {\n      query_string = false\n      cookies { forward = \"none\" }\n    }\n  }\n\n  restrictions {\n    geo_restriction { restriction_type = \"none\" }\n  }\n\n  viewer_certificate {\n    cloudfront_default_certificate = true\n    minimum_protocol_version       = \"TLSv1.2_2021\"\n  }\n}\n\ndata \"aws_iam_policy_document\" \"s3_oac_policy\" {\n  statement {\n    sid       = \"AllowCloudFrontOACRead\"\n    actions   = [\"s3:GetObject\"]\n    resources = [\"${aws_s3_bucket.static_site.arn}/*\"]\n    principals {\n      type        = \"Service\"\n      identifiers = [\"cloudfront.amazonaws.com\"]\n    }\n    condition {\n      test     = \"StringEquals\"\n      variable = \"AWS:SourceArn\"\n      values   = [aws_cloudfront_distribution.cdn.arn]\n    }\n  }\n}\n\nresource \"aws_s3_bucket_policy\" \"static_site\" {\n  bucket = aws_s3_bucket.static_site.id\n  policy = data.aws_iam_policy_document.s3_oac_policy.json\n}\n\noutput \"s3_bucket_name\" {\n  value = aws_s3_bucket.static_site.id\n}\n\noutput \"cloudfront_distribution_id\" {\n  value = aws_cloudfront_distribution.cdn.id\n}\n\noutput \"cloudfront_url\" {\n  value = \"https://${aws_cloudfront_distribution.cdn.domain_name}\"\n}"
+    },
+    {
+      "id": "tf-vars",
+      "path": "infra/terraform/variables.tf",
+      "title": "Variables de Hosting Estático (dev / test / demo)",
+      "category": "AWS Terraform",
+      "language": "hcl",
+      "summary": "Parametrización declarativa mínima para entornos estáticos S3 + CloudFront sin variables de cómputo backend ni base de datos.",
+      "content": "variable \"aws_region\" {\n  type    = string\n  default = \"eu-west-1\"\n}\n\nvariable \"environment\" {\n  type        = string\n  description = \"Entorno destino: dev, test o demo\"\n  validation {\n    condition     = contains([\"dev\", \"test\", \"demo\"], var.environment)\n    error_message = \"environment debe ser dev, test o demo.\"\n  }\n}\n\nvariable \"price_class\" {\n  type        = string\n  description = \"Clase de precio CloudFront (PriceClass_100 = EU/US, PriceClass_200 = global)\"\n  default     = \"PriceClass_100\"\n}\n\nvariable \"default_ttl_seconds\" {\n  type        = number\n  description = \"TTL por defecto de la caché CDN para activos estáticos OpenUI5\"\n  default     = 300\n}\n\nvariable \"force_destroy\" {\n  type        = bool\n  description = \"Permite vaciar y destruir el bucket S3 en entornos efímeros (dev/test)\"\n  default     = true\n}\n\nvariable \"ga_measurement_id\" {\n  type        = string\n  description = \"ID opcional de Google Analytics 4 (opt-in por consentimiento RGPD)\"\n  default     = \"\"\n}"
+    },
+    {
+      "id": "dockerfile",
+      "path": "Dockerfile",
+      "title": "Dockerfile Estático Endurecido (Build TS + Nginx Non-Root)",
+      "category": "Contenedores",
+      "language": "dockerfile",
+      "summary": "Imagen mínima para self-hosting en intranets o aulas: compila el runtime ABAP en fase builder y sirve exclusivamente archivos estáticos con nginx-unprivileged (UID 101, puerto 8080, cero Node.js en runtime).",
+      "content": "# syntax=docker/dockerfile:1.7\nFROM node:22-alpine AS builder\nWORKDIR /app\nCOPY package.json tsconfig.json ./\nRUN npm install --no-audit --no-fund --ignore-scripts\nCOPY lib ./lib\nCOPY scripts ./scripts\nCOPY public/openui5 ./public/openui5\nRUN npm run typecheck && npm run build:runtime\n\nFROM nginxinc/nginx-unprivileged:1.27-alpine AS runner\nCOPY --from=builder /app/public/openui5 /usr/share/nginx/html\nEXPOSE 8080\nHEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \\\n  CMD wget -qO- http://127.0.0.1:8080/index.html >/dev/null || exit 1"
+    },
+    {
+      "id": "ci-workflow",
+      "path": ".github/workflows/deploy-github-pages.yml",
+      "title": "Pipeline CI/CD Real: Build Runtime, Validación OpenUI5 y GitHub Pages",
+      "category": "CI/CD y Docs",
+      "language": "yaml",
+      "summary": "Workflow real del repositorio: instala TypeScript, valida tipos y sintaxis JS/XML de OpenUI5, compila abapBrowserRuntime.js, inyecta opcionalmente GA_MEASUREMENT_ID y publica en GitHub Pages.",
+      "content": "name: Deploy OpenABAP Lab to GitHub Pages\n\non:\n  push:\n    branches: [\"main\"]\n  workflow_dispatch:\n\npermissions:\n  contents: read\n  pages: write\n  id-token: write\n\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-node@v4\n        with:\n          node-version: \"22\"\n      - name: Install TypeScript compiler\n        run: npm install --no-audit --no-fund --ignore-scripts\n      - name: Typecheck & build browser runtime\n        run: |\n          npm run typecheck\n          npm run build:runtime\n          for f in public/openui5/*.js public/openui5/controller/*.js public/openui5/model/*.js; do node --check \"$f\"; done\n          python3 -c \"import glob, xml.etree.ElementTree as ET; [ET.parse(p) for p in glob.glob('public/openui5/view/*.xml')]\"\n      - name: Prepare static Pages artifact\n        run: |\n          mkdir -p _site\n          cp -r public/openui5/* _site/\n          touch _site/.nojekyll\n      - uses: actions/configure-pages@v5\n      - uses: actions/upload-pages-artifact@v3\n        with:\n          path: \"_site\"\n\n  deploy:\n    environment:\n      name: github-pages\n      url: ${{ steps.deployment.outputs.page_url }}\n    runs-on: ubuntu-latest\n    needs: build\n    steps:\n      - id: deployment\n        uses: actions/deploy-pages@v4"
+    }
+  ],
+  "compatibilityMatrix": [
+    {
+      "id": "syn-1",
+      "category": "Sintaxis ABAP",
+      "feature": "Declaraciones inline DATA(...) / FINAL(...), CONSTANTS, STATICS, PARAMETERS, tipos y operadores (+, -, *, /, DIV, MOD, **, &&, BIT-AND/OR/XOR/NOT)",
+      "status": "Soportado",
+      "scopeNote": "Cobertura educativa amplia de Clean ABAP 7.40/7.5x, subcadenas var+off(len), GET TIME STAMP, GET RUN TIME, DESCRIBE FIELD, ASSERT y sentencias encadenadas (:).",
+      "expectedErrorOrLimit": "Tipado dinámico de JavaScript bajo el capó (sin compilador estático estricto ni truncados CHAR(n)/NUMC); cuota determinista de 25.000 pasos y 1.000 ms."
+    },
+    {
+      "id": "syn-2",
+      "category": "Sintaxis ABAP",
+      "feature": "Expresiones modernas: COND #, SWITCH #, CONV, EXACT, CAST, REF #, CORRESPONDING # (BASE/MAPPING/EXCEPT), LET ... IN, string templates |...|",
+      "status": "Soportado",
+      "scopeNote": "Incluye opciones embebidas de string templates (DECIMALS, WIDTH, PAD, ALIGN, CASE, DATE=ISO, TIME=ISO, ALPHA=OUT) y verificaciones runtime en CAST y EXACT.",
+      "expectedErrorOrLimit": "Parser educativo basado en patrones (expresiones muy anidadas o variaciones inusuales pueden fallar); sin tablas de customizing TCURX/país."
+    },
+    {
+      "id": "syn-3",
+      "category": "Sintaxis ABAP",
+      "feature": "Catálogo amplio de funciones integradas (60+): texto, regex/PCRE, matemáticas/trigonometría/logaritmos, bitwise, distancia Levenshtein y UTCLONG",
+      "status": "Soportado",
+      "scopeNote": "strlen, numofchar, charlen, xstrlen, to_upper/lower/mixed, from_mixed, condense, reverse, repeat, substring/_before/_after/_from/_to, segment, insert, shift_left/right, translate, escape, replace, find/_end/_any_of/_any_not_of, count*, contains*, match/matches, distance, concat_lines_of, cmax/cmin, abs, sign, ceil, floor, trunc, frac, sqrt, ipow, round, rescale, nmax/nmin, sin/cos/tan/asin/acos/atan/sinh/cosh/tanh, exp, log, log10, bit_*, utclong_current/add/diff, xsdbool, boolc, lines, line_exists, line_index.",
+      "expectedErrorOrLimit": "Funciones con semántica numérica usan IEEE-754 de doble precisión (64 bits); no emulan aritmética BCD DECFLOAT34 de 34 dígitos."
+    },
+    {
+      "id": "syn-4",
+      "category": "Sintaxis ABAP",
+      "feature": "Flujo de control, Field-Symbols, Data References y subrutinas: IF/ELSEIF/ELSE, CASE, CASE TYPE OF, DO/WHILE, FIELD-SYMBOLS, ASSIGN/UNASSIGN, lr_ref->*, FORM/PERFORM",
+      "status": "Soportado",
+      "scopeNote": "Mutación in-place real mediante FIELD-SYMBOL(<fs>) y referencias de datos CREATE DATA / REF #( var ) / lr_ref->*, más operador lógico EQUIV e IS [NOT] INSTANCE OF.",
+      "expectedErrorOrLimit": "Superar 25.000 pasos o 1.000 ms lanza QuotaExceededError para prevenir bucles infinitos."
+    },
+    {
+      "id": "syn-5",
+      "category": "Sintaxis ABAP",
+      "feature": "Aritmética BCD de precisión arbitraria (DECFLOAT34 / PACKED > 15 dígitos), zonas horarias ICU de tabla TTZZ y RTTI/RTTC dinámico completo",
+      "status": "Parcial",
+      "scopeNote": "Tipos p, f, decfloat16 y decfloat34 se ejecutan con redondeo IEEE-754; DESCRIBE FIELD cubre inspección básica de tipo y longitud.",
+      "expectedErrorOrLimit": "CL_ABAP_TYPEDESCR / CL_ABAP_STRUCTDESCR y CREATE DATA ... TYPE HANDLE quedan fuera del motor clean-room."
+    },
+    {
+      "id": "oo-1",
+      "category": "OO y Excepciones",
+      "feature": "ABAP Objects educativo: CLASS, INTERFACE, herencia, REDEFINITION, me->, super->, NEW, CAST, CASE TYPE OF, encadenamiento de métodos y eventos OO (EVENTS / SET HANDLER / RAISE EVENT)",
+      "status": "Soportado",
+      "scopeNote": "Soporta atributos/métodos estáticos y de instancia, polimorfismo por clase o interfaz, detección de herencia circular y despacho de eventos OO para formación práctica.",
+      "expectedErrorOrLimit": "Sin verificación estática estricta en compilación ni cláusula FRIENDS, clases abstractas estrictas o Shared Objects (SHMA)."
+    },
+    {
+      "id": "oo-2",
+      "category": "OO y Excepciones",
+      "feature": "Excepciones basadas en clases (TRY / CATCH / CLEANUP / RETRY / RAISE EXCEPTION / get_text) y jerarquía cx_root / cx_sy_*",
+      "status": "Soportado",
+      "scopeNote": "Incluye cx_root, cx_static_check, cx_dynamic_check, cx_no_check, cx_sy_zerodivide, cx_sy_itab_line_not_found, cx_sy_conversion_no_number, cx_sy_conversion_error, cx_sy_move_cast_error, cx_sy_assertion_failed, cx_sy_range_out_of_bounds, cx_sy_regex y cx_sy_strg_par_val.",
+      "expectedErrorOrLimit": "Excepciones RESUMABLE / RESUME no están implementadas (usar RETRY o manejo estándar con TRY/CATCH)."
+    },
+    {
+      "id": "oo-3",
+      "category": "OO y Excepciones",
+      "feature": "ABAP Unit y utilidades públicas clean-room (cl_abap_unit_assert, cl_demo_output, cl_system_uuid, cl_abap_random_int, cl_abap_char_utilities, cl_abap_format, cl_abap_math, cl_abap_codepage, /ui2/cl_json)",
+      "status": "Soportado",
+      "scopeNote": "Reimplementación 100% clean-room de utilidades estándar públicas para pruebas unitarias, UUID v4, PRNG, constantes de formato, UTF-8 y serialización JSON.",
+      "expectedErrorOrLimit": "No incluye el framework propietario de dobles de prueba de SAP (cl_abap_testdouble / cl_osql_test_environment); usar inyección de interfaces."
+    },
+    {
+      "id": "itab-1",
+      "category": "Tablas Internas",
+      "feature": "Tablas internas y expresiones funcionales: VALUE # (BASE/FOR/OPTIONAL/DEFAULT), REDUCE #, FILTER #, LOOP AT (WHERE/FROM/TO/GROUP BY), LOOP AT GROUP, READ TABLE, COLLECT, SORT, APPEND/INSERT LINES OF, MODIFY, DELETE, DELETE ADJACENT DUPLICATES, MOVE-CORRESPONDING, REFRESH",
+      "status": "Soportado",
+      "scopeNote": "Soporta acceso indexado y por clave lt_tab[ key = val ]-campo, GROUP SIZE / GROUP INDEX, mutación in-place con ASSIGNING FIELD-SYMBOL(<fs>) y actualización de sy-tabix / sy-subrc.",
+      "expectedErrorOrLimit": "Las tablas SORTED/HASHED ejecutan con semántica de tabla estándar en memoria."
+    },
+    {
+      "id": "itab-2",
+      "category": "Tablas Internas",
+      "feature": "Claves secundarias complejas (WITH NON-UNIQUE SORTED KEY), expresiones MESH y asociaciones entre tablas internas",
+      "status": "Parcial",
+      "scopeNote": "Las búsquedas por clave primaria y filtros FILTER # / LOOP AT ... WHERE están soportadas de forma directa.",
+      "expectedErrorOrLimit": "Sintaxis USING KEY <secondary_key> y TYPES BEGIN OF MESH no están implementadas; usar FILTER # o LOOP AT ... WHERE."
+    },
+    {
+      "id": "sql-1",
+      "category": "SQL Simulado",
+      "feature": "ABAP SQL clean-room y LUW: SELECT / JOIN / FOR ALL ENTRIES / GROUP BY / HAVING, INSERT / UPDATE / MODIFY / DELETE, COMMIT WORK y ROLLBACK WORK",
+      "status": "Soportado",
+      "scopeNote": "Opera sobre tablas sintéticas zlab_* y Open CDS Views del Workbench, con rollback transaccional real (ROLLBACK WORK) y actualización de sy-subrc / sy-dbcnt.",
+      "expectedErrorOrLimit": "Subconsultas correlacionadas, CTEs recursivas (WITH +cte) y funciones ventana SQL (OVER PARTITION BY) son parciales/fuera de alcance."
+    },
+    {
+      "id": "cloud-1",
+      "category": "APIs y OData",
+      "feature": "Patrón ABAP Cloud (INTERFACES if_oo_adt_classrun), INCLUDE modular SE80, FUNCTION / CALL FUNCTION con EXCEPTIONS, Linter Clean Core (CLOUD-001) y exportación abapGit (.zip)",
+      "status": "Soportado",
+      "scopeNote": "Auto-ejecución de METHOD if_oo_adt_classrun~main (compatible con ejercicios de BTP ABAP Trial), expansión de objetos INCL/FUGR del Navegador SE80 y descarga .abapgit.xml + src/*.abap.",
+      "expectedErrorOrLimit": "Bloquea llamadas a BAPIs/FMs propietarios de SAP (BAPI_*, GUI_*, REUSE_ALV_*, RFC_*) por respeto estricto a licencias."
+    },
+    {
+      "id": "sql-2",
+      "category": "SQL Simulado",
+      "feature": "Tablas estándar SAP (MARA, VBAK, BSEG, KNA1, T001...), AMDP / HANA SQLScript y runtime productivo SAP S/4HANA RAP",
+      "status": "No soportado",
+      "scopeNote": "Excluido permanentemente por cumplimiento de licencias SAP. El linter bloquea con error LEGAL-SAP-TBL cualquier referencia a esquemas estándar SAP; el soporte RAP BDEF/EML del laboratorio es estrictamente educativo sobre tablas ZLAB_*.",
+      "expectedErrorOrLimit": "Bloqueado por diseño clean-room. Para tablas estándar SAP, AMDP/HANA o RAP productivo se requiere un sistema SAP licenciado (Ruta A)."
+    },
+    {
+      "id": "api-1",
+      "category": "APIs y OData",
+      "feature": "Workbench educativo: DDIC (SE11/SE16N/SE91), Open CDS Views (DDLS), simulación guiada de RAP (BDEF/EML), Fiori Elements, PFCG/SU53, ST05/SAT, SE09/ATC y OData v4 básico",
+      "status": "Parcial",
+      "scopeNote": "Simulación pedagógica en navegador sobre tablas sintéticas ZLAB_* para entender cómo encajan DDIC, CDS, BDEF/EML, OData v4 y Fiori Elements. ATC y SE09 incluyen los objetos locales guardados en IndexedDB.",
+      "expectedErrorOrLimit": "RAP BDEF/EML usa acciones/validaciones guiadas (no ejecuta clases Behavior Pool zbp_* propias ni drafts); DDIC DOMA/DTEL no imponen validación en runtime; OData $filter admite una sola condición simple; sin asociaciones CDS ni SAP Gateway/RFC/IDoc."
+    },
+    {
+      "id": "gui-0",
+      "category": "SAP GUI y Transacciones",
+      "feature": "Pantallas educativas Clean-Room (R/3 Clásico a ABAP Cloud), Repositorio SE80 en IndexedDB y Ventanas Multi-Modo (Maximizar / Flotante / Nueva ventana)",
+      "status": "Soportado",
+      "scopeNote": "SELECTION-SCREEN, PARAMETERS, SELECT-OPTIONS (IN), eventos de report, WRITE/FORMAT COLOR/ULINE/TOP-OF-PAGE, MESSAGE, Open ALV (cl_salv_table) y CALL SCREEN renderizados sobre OpenUI5 (Apache-2.0) con maximización, ventana flotante y nueva pestaña sincronizada en vivo.",
+      "expectedErrorOrLimit": "Renderizado web abierto sobre OpenUI5 (no emula el protocolo binario DIAG de SAP GUI ni sustituye el flujo profesional en Eclipse ADT)."
+    },
+    {
+      "id": "gui-dbg",
+      "category": "SAP GUI y Transacciones",
+      "feature": "Traza interactiva paso a paso estilo /h (F5/F6/F7/F8), puntos de interrupción, Pila de Llamadas, SY-* y Visor de Tablas Internas",
+      "status": "Parcial",
+      "scopeNote": "Reproducción determinista paso a paso en sandbox aislado con campo /h, resaltado de línea activa en el editor Ace, breakpoints interactivos y visualización tabular de tablas internas.",
+      "expectedErrorOrLimit": "Es una grabación en diferido (tope de 1.500 pasos): no permite modificar variables al vuelo en memoria, ni Watchpoints ni Goto Statement."
+    },
+    {
+      "id": "gui-1",
+      "category": "SAP GUI y Transacciones",
+      "feature": "Binarios propietarios SAP GUI, Screen Painter binario (Dynpro .screen), transacciones estándar SAP (SE38, SE80, VA01, MM03, STMS), SmartForms, Adobe Forms, CL_GUI_*, CL_BCS, XCO_* y OPEN DATASET",
+      "status": "No soportado",
+      "scopeNote": "Excluido permanentemente por respeto estricto a licencias de propiedad intelectual de SAP y aislamiento de seguridad del sandbox en navegador (cero acceso a sistema de archivos local o red externa).",
+      "expectedErrorOrLimit": "No disponible en Ruta B. Para transacciones estándar SAP, Screen Painter binario o SmartForms/Adobe Forms se requiere un sistema SAP oficial bajo EULA (Ruta A)."
+    }
+  ],
+  "licenseSbom": [
+    {
+      "component": "Motor OpenABAP Clean-Room (lib/abap/*.ts → abapBrowserRuntime.js), Pantallas/Open ALV, Depurador /h, Workbench DDIC/CDS/RAP y Repositorio SE80 IndexedDB",
+      "origin": "Propio",
+      "license": "Apache-2.0",
+      "eulaRequired": false,
+      "notes": "Desarrollado 100% en sala limpia (clean-room) sin código, binarios ni esquemas propietarios de SAP. Ejecución íntegra en navegador."
+    },
+    {
+      "component": "OpenUI5 1.120 LTS (sap.m, sap.tnt, sap.ui.core, sap.ui.layout, sap.ui.codeeditor / Ace Editor)",
+      "origin": "Terceros Open Source",
+      "license": "Apache-2.0 / BSD-3-Clause",
+      "eulaRequired": false,
+      "notes": "Framework OpenUI5 oficial open source (NO SAPUI5 propietario). Permite vistas XML, modelo MVC, 6 temas y ventanas desacopladas sin licencia comercial."
+    },
+    {
+      "component": "TypeScript Compiler (typescript — exclusivamente devDependency en tiempo de compilación)",
+      "origin": "Terceros Open Source",
+      "license": "Apache-2.0",
+      "eulaRequired": false,
+      "notes": "Única dependencia npm del proyecto; transpila lib/abap/*.ts al bundle estático de navegador sin añadir dependencias en tiempo de ejecución."
+    },
+    {
+      "component": "Nginx Unprivileged (Docker estático opcional) y Terraform / OpenTofu (AWS S3+CloudFront opcional)",
+      "origin": "Terceros Open Source",
+      "license": "BSD-2-Clause / BSL-1.1 o MPL-2.0",
+      "eulaRequired": false,
+      "notes": "Solo necesarios para self-hosting en aulas o AWS; si se exige licencia estrictamente OSI para IaC, ejecutar los archivos .tf con OpenTofu (MPL-2.0)."
+    },
+    {
+      "component": "SAP BTP ABAP Environment Trial / AS ABAP Developer Trial (Solo Ruta A)",
+      "origin": "SAP (Solo Ruta A)",
+      "license": "SAP Developer / Trial License Agreement",
+      "eulaRequired": true,
+      "notes": "REQUIERE ACEPTACIÓN EXPRESA DE EULA OFICIAL DE SAP por cada usuario final. No se redistribuye ni incluye en imágenes propias."
+    }
+  ],
+  "roadmapPhases": [
+    {
+      "phase": "Fase 01 (Completada)",
+      "name": "Núcleo Clean-Room 100% Navegador, Workbench y Cumplimiento Legal",
+      "duration": "Implementada",
+      "scope": [
+        "Intérprete ABAP clean-room en TypeScript compilado al navegador con 60+ funciones built-in, ABAP OO, excepciones, tablas internas, ABAP Unit y SQL sintético.",
+        "Linter Clean ABAP + detector de secretos (SEC-001), Clean Core (CLOUD-001) y bloqueo de tablas estándar SAP (LEGAL-SAP-TBL).",
+        "Workbench completo en localStorage: DDIC (SE11/SE16N/SE91), Open CDS Views, RAP BDEF/EML educativo, Fiori Elements, OData v4, PFCG/SU53 y Transport Organizer."
+      ],
+      "acceptanceCriteria": [
+        "100% de los 28 programas y lecciones ZLAB_AGORA ejecutan en navegador en < 50 ms sin backend.",
+        "0 dependencias de runtime en npm y 0 componentes propietarios de SAP.",
+        "Restauración completa de datos sintéticos e IndexedDB en < 1 segundo."
+      ]
+    },
+    {
+      "phase": "Fase 02 (Completada)",
+      "name": "Formación R/3 a ABAP Cloud, /h Interactivo y UX Multi-Ventana",
+      "duration": "Implementada",
+      "scope": [
+        "Renderizador de Pantallas Educativas Clean-Room: Selection Screen (1000), eventos de report, Listados FORMAT COLOR/TOP-OF-PAGE, Open ALV (cl_salv_table) y CALL SCREEN.",
+        "Depurador interactivo /h paso a paso (F5/F6/F7/F8), breakpoints en editor Ace, Call Stack, SY-*, Visor de Tablas Internas y trazas ST05/SAT/SU53.",
+        "Navegador SE80 en IndexedDB, exportación abapGit .zip, 6 temas OpenUI5, i18n ES/EN y 19 paneles desacoplables vía BroadcastChannel."
+      ],
+      "acceptanceCriteria": [
+        "Flujo completo de formación R/3 clásico → ABAP OO → ABAP Cloud / Open CDS / RAP sin depender de SAP GUI ni servidores.",
+        "Depuración paso a paso verificada con pila multi-nivel (EVENT → METHOD → FORM) y cero eval().",
+        "Despliegue automático gratuito en GitHub Pages desde public/openui5/."
+      ]
+    },
+    {
+      "phase": "Fase 03 (Siguiente)",
+      "name": "Distribución Institucional Estática, Katas Evaluables y Calidad CI",
+      "duration": "Semanas 1–4",
+      "scope": [
+        "Publicación opcional self-hosted mediante Terraform (AWS S3 privado + CloudFront OAC) o contenedor Nginx estático para intranets y aulas sin acceso a Internet.",
+        "Ampliación del pipeline CI con typecheck estricto, pruebas automáticas del motor ABAP y escaneo Gitleaks/Trivy.",
+        "Exportación de resultados ABAP Unit en JSON/CSV para integración con plataformas LMS y evaluación docente."
+      ],
+      "acceptanceCriteria": [
+        "Coste de hosting estático < 5 USD/mes para cientos de alumnos concurrentes (o 0 USD en GitHub Pages).",
+        "100% de los checks de CI (typecheck, build:runtime, sintaxis JS/XML y tests) en verde en cada PR.",
+        "Cumplimiento RGPD verificado con consentimiento opt-in de cookies analíticas."
+      ]
+    },
+    {
+      "phase": "Fase 04 (Escalado)",
+      "name": "Ecosistema Comunitario de Katas y Guía de Transición a Ruta A",
+      "duration": "Meses 2–4",
+      "scope": [
+        "Catálogo abierto de 50+ katas comunitarias en formato abapGit (Clean ABAP, TDD, Open CDS, RAP educativo, /h Debugging).",
+        "Modo aula con packs curriculares importables en 1 clic desde archivos .json o repositorios Git públicos.",
+        "Guía de transición legal hacia Ruta A (SAP BTP ABAP Environment Trial) para prácticas certificadas sobre HANA/RAP productivo."
+      ],
+      "acceptanceCriteria": [
+        "Escalado ilimitado de alumnos concurrentes al ejecutarse el 100% de la carga en el navegador cliente.",
+        "Reducción > 95% en coste de infraestructura respecto a instancias AS ABAP dedicadas."
+      ]
+    }
+  ],
+  "riskRegister": [
+    {
+      "id": "RSK-01",
+      "category": "Legal",
+      "risk": "Uso indebido de nombres de tablas estándar SAP, copia de código propietario o redistribución de imágenes trial de SAP.",
+      "severity": "Alta",
+      "mitigation": "Política clean-room obligatoria, regla LEGAL-SAP-TBL en linter, revisión legal de PRs y prohibición estricta de incluir binarios o esquemas SAP."
+    },
+    {
+      "id": "RSK-02",
+      "category": "Legal",
+      "risk": "Confusión del usuario creyendo que las pantallas educativas, Open ALV, RAP BDEF/EML o el modo /h sustituyen un sistema SAP productivo licenciado.",
+      "severity": "Media",
+      "mitigation": "Aviso legal visible de forma permanente en la interfaz principal, en el diálogo Acerca de, en ventanas desacopladas y en la matriz de compatibilidad con exclusiones explícitas."
+    },
+    {
+      "id": "RSK-03",
+      "category": "Seguridad",
+      "risk": "Ejecución de bucles infinitos (bloqueo de pestaña) o inyección XSS al renderizar pantallas ABAP, listados o tablas ALV.",
+      "severity": "Alta",
+      "mitigation": "Intérprete 100% cliente sin eval()/Function(), cuotas deterministas de 25.000 pasos y 1.500 pasos de traza /h, y renderizado nativo con controles OpenUI5 (cero innerHTML crudo)."
+    },
+    {
+      "id": "RSK-04",
+      "category": "Seguridad",
+      "risk": "Carga accidental de datos productivos, PII o credenciales corporativas en programas ABAP, archivos subidos o almacenamiento local del navegador.",
+      "severity": "Alta",
+      "mitigation": "Escáner SEC-001 en tiempo real, límite de subida de 512 KB en SE80, Gitleaks en Git, datos 100% sintéticos locales (nunca enviados a servidor) y botón reset que purga IndexedDB y localStorage al instante."
+    },
+    {
+      "id": "RSK-05",
+      "category": "Técnico",
+      "risk": "Divergencia sintáctica entre el motor clean-room y la documentación pública de ABAP clásico/moderno.",
+      "severity": "Media",
+      "mitigation": "Suite de pruebas unitarias ABAP Unit integradas y mensajes de error claros y deterministas para construcciones fuera de alcance."
+    },
+    {
+      "id": "RSK-06",
+      "category": "Operativo",
+      "risk": "Dependencia del CDN público de OpenUI5 (sdk.openui5.org) en redes corporativas restringidas o costes inesperados de tráfico.",
+      "severity": "Media",
+      "mitigation": "Hosting estático gratuito en GitHub Pages o AWS S3 + CloudFront con PriceClass_100 y alertas de presupuesto, más Dockerfile Nginx para despliegue en intranet."
+    }
+  ],
+  "trialAudit": {
+    "strengths": [
+      "Cero expiración de 90 días, cero cuentas BTP bloqueadas y arranque en < 1 s directamente en el navegador (frente a 16–32 GB RAM y 20 min en AS ABAP Trial Docker).",
+      "Elimina la barrera del día cero para juniors y aulas: permite practicar ABAP moderno, pruebas unitarias y nociones de R/3 clásico, Open CDS y RAP en cualquier portátil.",
+      "Arquitectura 100% cliente sin backend ni base de datos que mantener, con repositorio SE80 en IndexedDB y exportación compatible con abapGit.",
+      "Coste de infraestructura prácticamente nulo (0 € en GitHub Pages o hosting estático S3 + CloudFront) con licencia Apache-2.0 y cero dependencias de runtime en npm."
+    ],
+    "closedGaps": [
+      "Ejecución educativa de clases ABAP Cloud con INTERFACES if_oo_adt_classrun~main y suite ABAP Unit (FOR TESTING) para practicar TDD desde el primer día.",
+      "Simulación pedagógica de DDIC (tablas ZLAB_*, dominios, SE91), Open CDS (JOIN/CASE/GROUP BY), RAP guiado (BDEF/EML), Fiori Elements, PFCG/SU53 y trazas ST05/SAT.",
+      "Modularización SE80 (INCLUDE, FUNCTION / CALL FUNCTION con EXCEPTIONS -> sy-subrc), LUW sintético (COMMIT/ROLLBACK WORK) y ATC/SE09 que valida los objetos propios del alumno en IndexedDB.",
+      "Exportación/importación compatible con abapGit (.abapgit.xml + src/*.abap) y regla CLOUD-001 (Clean Core Tier-1) en el linter."
+    ],
+    "legalBoundaries": [
+      "No sustituye un sistema SAP real ni iguala un ABAP Trial oficial: no hay kernel ABAP, ni compilador estático estricto, ni Eclipse ADT, ni motor SAP HANA.",
+      "RAP BDEF/EML es una simulación pedagógica con acciones/validaciones guiadas (no ejecuta clases Behavior Pool zbp_* propias ni drafts); el depurador /h es traza en diferido sin edición en vivo.",
+      "Excluye permanentemente tablas estándar SAP (MARA, VBAK, BSEG, ACDOCA, EKKO, KNA1, SFLIGHT — bloqueadas con LEGAL-SAP-TBL), BAPIs, RFC/IDoc, SmartForms, Adobe Forms y SAP GUI binario.",
+      "El 70% del oficio SAP (procesos de negocio FI/MM/SD, integraciones, rendimiento en grandes volúmenes y código legacy real) solo se aprende en sistemas SAP reales."
+    ]
+  },
+  "trialEquivalenceMatrix": [
+    {
+      "dimension": "Disponibilidad y Expiración",
+      "sapTrial": "Programa promocional gratuito eliminado/restringido; licencias Developer Trial caducaban cada 90 días y requerían renovación manual.",
+      "openAbapLab": "Disponible 24/7 sin fecha de caducidad ni registro obligatorio (licencia Apache-2.0; requiere conexión inicial para cargar OpenUI5 CDN salvo self-hosting).",
+      "parity": "Ventaja de Acceso",
+      "migrationNote": "Elimina el principal punto de dolor de universidades, bootcamps y juniors que quieren empezar hoy mismo."
+    },
+    {
+      "dimension": "Requisitos Hardware y Arranque",
+      "sapTrial": "AS ABAP Docker requería 16–32 GB RAM, 150 GB disco y 10–25 min de arranque; BTP Trial dependía de cupos cloud.",
+      "openAbapLab": "Arranque en < 1 segundo en cualquier navegador (0 servidores, 0 BD); imagen Docker estática Nginx < 50 MB RAM.",
+      "parity": "Ventaja de Acceso",
+      "migrationNote": "Permite impartir talleres a decenas o cientos de alumnos con portátiles básicos sin perder días en instalaciones."
+    },
+    {
+      "dimension": "ABAP Cloud Console (IF_OO_ADT_CLASSRUN)",
+      "sapTrial": "Punto de entrada estándar en BTP ABAP Environment Trial vía Eclipse ADT (F9 -> Console) con compilador ABAP real.",
+      "openAbapLab": "Detecta INTERFACES if_oo_adt_classrun y ejecuta METHOD if_oo_adt_classrun~main( out ) en navegador al pulsar F8.",
+      "parity": "Cobertura Educativa",
+      "migrationNote": "Muy útil para katas introductorias de ABAP Cloud y Exercism; no reemplaza el flujo real de Eclipse ADT."
+    },
+    {
+      "dimension": "Sintaxis ABAP 7.40 / 7.5x y OO",
+      "sapTrial": "Compilador ABAP estático completo con tipado fuerte, conversion exits, expresiones inline y ABAP Objects completo.",
+      "openAbapLab": "Intérprete clean-room con 60+ funciones built-in, ABAP OO educativo, eventos, field-symbols, referencias, excepciones cx_* y ABAP Unit.",
+      "parity": "Cobertura Educativa",
+      "migrationNote": "Buena base para Clean ABAP, algoritmia y TDD, pero usa tipado dinámico JS debajo y parser por patrones (no sustituye el rigor del compilador SAP)."
+    },
+    {
+      "dimension": "Depuración Paso a Paso (/h)",
+      "sapTrial": "Depurador vivo en ADT / SAP GUI con edición de variables en caliente, Watchpoints, Goto Statement y depuración de procesos reales.",
+      "openAbapLab": "Visualizador paso a paso estilo /h (F5–F8) basado en traza pregrabada (hasta 1.500 pasos), con Call Stack, SY-* y visor de tablas internas.",
+      "parity": "Simulación Pedagógica",
+      "migrationNote": "Ideal para entender cómo fluye un LOOP y SY-TABIX el primer mes; no permite modificar variables al vuelo ni depurar dumps complejos."
+    },
+    {
+      "dimension": "Pantallas Clásicas, Selection Screen y ALV",
+      "sapTrial": "BTP ABAP Trial eliminó SAP GUI/Dynpro/ALV clásico; solo AS ABAP Docker mantenía SAP GUI clásico real.",
+      "openAbapLab": "Renderizador educativo OpenUI5 para Selection Screen 1000, SELECT-OPTIONS, FORMAT COLOR, Open ALV (cl_salv_table) y CALL SCREEN básico.",
+      "parity": "Simulación Pedagógica",
+      "migrationNote": "Ayuda a que un junior entienda el modelo mental clásico R/3 junto a ABAP moderno en la misma herramienta, sin emular SAP GUI real."
+    },
+    {
+      "dimension": "Diccionario de Datos (DDIC / SE11 / SE16N)",
+      "sapTrial": "SE11 / ADT Dictionary con tablas transparentes, dominios, elementos de datos, claves foráneas, ayudas de búsqueda y validación en compilación.",
+      "openAbapLab": "Workbench DDIC sobre tablas sintéticas ZLAB_* con editor de filas SE16N abierto; dominios y elementos de datos como metadatos educativos.",
+      "parity": "Simulación Pedagógica",
+      "migrationNote": "Sirve para comprender la jerarquía Tabla → Elemento → Dominio; los dominios no imponen restricciones ni conversión en tiempo de ejecución."
+    },
+    {
+      "dimension": "CDS Views y OData v4",
+      "sapTrial": "Core Data Services compilados sobre SAP HANA (asociaciones, parámetros, DCL) + Service Definition / Service Binding RAP.",
+      "openAbapLab": "Editor Open CDS (JOIN, CASE, WHERE, GROUP BY y Data Preview en vivo) + OData v4 básico ($metadata, $filter de 1 condición, $orderby, $top, CRUD).",
+      "parity": "Simulación Pedagógica",
+      "migrationNote": "Útil para perder el miedo a CDS y OData v4; sin asociaciones CDS, parámetros, $expand ni motor HANA."
+    },
+    {
+      "dimension": "Modularización SE80 (INCLUDE / FUGR / LUW)",
+      "sapTrial": "SE80 / ADT con Includes, Grupos de Funciones, CALL FUNCTION + EXCEPTIONS y LUW con bloqueos ENQUEUE/Update Tasks.",
+      "openAbapLab": "Resolución de INCLUDE entre objetos IndexedDB, FUNCTION / CALL FUNCTION + EXCEPTIONS y COMMIT/ROLLBACK WORK sobre BD sintética.",
+      "parity": "Cobertura Educativa",
+      "migrationNote": "Permite practicar modularización y ROLLBACK WORK; sin Update Tasks, bloqueos ENQUEUE ni BAPIs/RFC propietarios."
+    },
+    {
+      "dimension": "Interoperabilidad Git / abapGit",
+      "sapTrial": "Plugin abapGit (en AS ABAP) o gCTS / ADT Git integrado en transporte real.",
+      "openAbapLab": "Exportación ZIP compatible con estructura abapGit (.abapgit.xml + src/*.abap / *.ddls.asddls) e importación local.",
+      "parity": "Cobertura Educativa",
+      "migrationNote": "Facilita llevar tus ejercicios y katas del laboratorio a GitHub o a un sistema real."
+    },
+    {
+      "dimension": "Linter Clean ABAP y ATC / SE09",
+      "sapTrial": "ATC (ABAP Test Cockpit) completo con perfiles SAP Clean Core, análisis de dependencias y transporte DEV→QAS→PRD.",
+      "openAbapLab": "Linter básico en tiempo real (CLEAN-*, SEC-001, LEGAL-SAP-TBL, CLOUD-001) + Quality Gate SE09 sobre ejemplos y objetos propios en IndexedDB.",
+      "parity": "Simulación Pedagógica",
+      "migrationNote": "Introduce la disciplina de revisar código y pasar tests antes de liberar; no sustituye a abaplint ni al ATC real de S/4HANA."
+    },
+    {
+      "dimension": "IDE y Experiencia de Desarrollo (SE80 vs. Eclipse ADT)",
+      "sapTrial": "Eclipse ADT con navegación de definiciones, refactorización, quick-fixes, activación masiva y análisis estático real.",
+      "openAbapLab": "IDE web ligero inspirado en SE80 (OpenUI5 + Ace Editor) con 6 temas y ventanas sincronizadas sin instalar software.",
+      "parity": "Simulación Pedagógica",
+      "migrationNote": "Excelente para empezar en 1 segundo, pero todo junior deberá aprender Eclipse ADT al incorporarse a un proyecto moderno."
+    },
+    {
+      "dimension": "RAP Behavior Pools, Drafts, AMDP y HANA SQLScript",
+      "sapTrial": "Runtime RAP productivo completo (BDEF + Behavior Pools zbp_*, drafts, determinations, projections) y AMDP sobre SAP HANA.",
+      "openAbapLab": "Simulación guiada de BDEF/EML con acciones/validaciones predefinidas sobre tablas ZLAB_*; sin Behavior Pools propios, drafts, AMDP ni HANA.",
+      "parity": "Excluido / Fuera de Alcance",
+      "migrationNote": "Se queda deliberadamente corto: sirve para entender el concepto de EML/BDEF, nunca para certificar o construir apps RAP productivas."
+    },
+    {
+      "dimension": "Tablas Estándar SAP, Procesos de Negocio, BAPIs e IDocs",
+      "sapTrial": "Disponible solo en sistemas SAP licenciados bajo EULA oficial.",
+      "openAbapLab": "Excluido permanentemente por respeto estricto a propiedad intelectual de SAP SE (bloqueado con LEGAL-SAP-TBL).",
+      "parity": "Excluido / Fuera de Alcance",
+      "migrationNote": "El conocimiento funcional (MM, SD, FI, PP) y el ecosistema estándar SAP solo se adquieren en sistemas y proyectos reales."
+    }
+  ],
+  "releaseStrategyEditions": [
+    {
+      "edition": "1. Community Edition (Core Open Source)",
+      "license": "Apache-2.0 (100% gratis)",
+      "audience": "Estudiantes, desarrolladores ABAP individuales, comunidad Exercism / GitHub.",
+      "distribution": "Demo web pública Zero-Install en GitHub Pages + imagen Docker estática de 1 comando (docker run -p 8080:8080) + exportación abapGit.",
+      "sustainability": "Adopción masiva, estrellas GitHub, comunidad de contribuidores y crecimiento orgánico (PLG)."
+    },
+    {
+      "edition": "2. Academy & Bootcamp Edition (Self-Hosted Estático)",
+      "license": "Open-Core / Soporte Anual",
+      "audience": "Universidades, escuelas de negocio SAP, consultoras (formación de juniors y reskilling R/3 → ABAP Cloud).",
+      "distribution": "Plantillas Terraform AWS S3 + CloudFront OAC (o contenedor Nginx intranet) + itinerario curricular ZLAB_AGORA y katas autoevaluables con ABAP Unit.",
+      "sustainability": "Licencia de soporte, personalización de marca y packs curriculares (coste de hosting < 5% de un entorno SAP Training tradicional)."
+    },
+    {
+      "edition": "3. Enterprise Hiring & Clean-Core QA",
+      "license": "Comercial / Paquete Corporativo",
+      "audience": "Equipos de selección técnica SAP y áreas de Arquitectura/QA que validan Clean Core.",
+      "distribution": "Pruebas técnicas en sandbox aislado en navegador (sin riesgo de acceso a sistemas SAP del cliente ni fuga de datos) + validación automatizada con linter CLOUD-001/SEC-001.",
+      "sustainability": "Packs de evaluación técnica para procesos de selección y soporte SLA empresarial."
+    }
+  ],
+  "releaseStrategyWaves": [
+    {
+      "wave": "Ola 1 (Días 1–30)",
+      "goal": "Lanzamiento Público v1.0 & Captura Inmediata Post-Trial",
+      "actions": "Publicar repositorio Apache-2.0 en GitHub + despliegue automático en GitHub Pages + Dockerfile estático Nginx + guía \"De SAP BTP ABAP Trial a OpenABAP Lab en 60 segundos\" + 28 ejemplos y cursos ZLAB_AGORA.",
+      "kpi": "1.000 usuarios activos/mes · 500+ estrellas GitHub",
+      "legalGuardrail": "Naming neutral (\"OpenABAP Lab\"), disclaimer de no afiliación visible en README/UI y licencia Apache-2.0 limpia."
+    },
+    {
+      "wave": "Ola 2 (Meses 2–3)",
+      "goal": "Alianzas Educativas, Bootcamps y Comunidades ABAP",
+      "actions": "Integración con comunidades hispanas y globales (LinkedIn, YouTube, blogs SAP, track ABAP de Exercism), taller gratuito de migración R/3 → Clean Core y programa \"OpenABAP for Universities\" sin coste.",
+      "kpi": "15+ academias/bootcamps piloto · 5.000 katas completadas",
+      "legalGuardrail": "Prohibición contractual de subir datos reales, PII o esquemas SAP propietarios a los repositorios de ejercicios."
+    },
+    {
+      "wave": "Ola 3 (Meses 4–6)",
+      "goal": "Distribución Institucional Self-Hosted (S3+CloudFront / Intranet)",
+      "actions": "Publicar módulos Terraform S3+CloudFront listos para 1-clic, packs curriculares exportables en JSON/abapGit y exportación de rúbricas ABAP Unit para docentes.",
+      "kpi": "5–10 consultoras/universidades desplegadas · < 5 USD/mes de hosting",
+      "legalGuardrail": "DCO (Developer Certificate of Origin) obligatorio en PRs y auditoría clean-room de cada contribución del intérprete."
+    },
+    {
+      "wave": "Ola 4 (Meses 7–12)",
+      "goal": "Ecosistema Abierto, Marketplace de Katas y Hiring Suite",
+      "actions": "Catálogo comunitario de 50+ katas (Clean ABAP, TDD, Open CDS, RAP educativo, /h Debugging), packs de evaluación técnica para consultoras y guía de transición hacia Ruta A oficial.",
+      "kpi": "25.000+ desarrolladores formados · sostenibilidad recurrente",
+      "legalGuardrail": "Revisión legal trimestral de marca y matriz de compatibilidad honesta actualizada en cada release menor."
+    }
+  ],
+  "migrationKatas": [
+    {
+      "id": "kata-classrun",
+      "title": "Kata 01: Migrar tu primera clase BTP Trial (IF_OO_ADT_CLASSRUN)",
+      "level": "Inicial",
+      "trialEquivalent": "BTP Trial · ADT F9",
+      "fileName": "zcl_kata01_classrun.abap",
+      "objective": "Ejecuta una clase ABAP Cloud pura sin REPORT usando INTERFACES if_oo_adt_classrun, agregación REDUCE # y valida la lógica con ABAP Unit.",
+      "code": "* @openabap-package: $TMP\n* @openabap-type: CLAS\n* @openabap-title: Kata 01 - Migración BTP Trial IF_OO_ADT_CLASSRUN\nCLASS zcl_kata01_classrun DEFINITION PUBLIC FINAL CREATE PUBLIC.\n  PUBLIC SECTION.\n    INTERFACES if_oo_adt_classrun.\n    METHODS calcular_total_aprobados\n      RETURNING VALUE(rv_total) TYPE decfloat34.\nENDCLASS.\n\nCLASS zcl_kata01_classrun IMPLEMENTATION.\n  METHOD calcular_total_aprobados.\n    SELECT net_amount FROM zlab_orders\n      WHERE status = 'APPROVED'\n      INTO TABLE @DATA(lt_orders).\n    rv_total = REDUCE decfloat34( INIT s = 0 FOR ls IN lt_orders NEXT s = s + ls-net_amount ).\n  ENDMETHOD.\n\n  METHOD if_oo_adt_classrun~main.\n    DATA(lv_sum) = me->calcular_total_aprobados( ).\n    out->write( |Kata 01 OK — Total pedidos APPROVED: { lv_sum } EUR| ).\n  ENDMETHOD.\nENDCLASS.\n\nCLASS ltc_kata01 DEFINITION FOR TESTING.\n  PRIVATE SECTION.\n    METHODS test_total_aprobados FOR TESTING.\nENDCLASS.\n\nCLASS ltc_kata01 IMPLEMENTATION.\n  METHOD test_total_aprobados.\n    DATA(lo_cut) = NEW zcl_kata01_classrun( ).\n    cl_abap_unit_assert=>assert_equals(\n      act = lo_cut->calcular_total_aprobados( )\n      exp = 7380\n      msg = 'La suma de pedidos APPROVED iniciales (ORD-1001 + ORD-1003) debe ser 7380'\n    ).\n  ENDMETHOD.\nENDCLASS.\n"
+    },
+    {
+      "id": "kata-cleancore",
+      "title": "Kata 02: Refactorización Clean Core (0 avisos CLOUD-001)",
+      "level": "Intermedio",
+      "trialEquivalent": "ATC Clean Core",
+      "fileName": "zcl_kata02_cleancore.abap",
+      "objective": "Usa expresiones modernas COND #, CORRESPONDING # y FILTER # con 0 alertas en el Linter Clean ABAP / CLOUD-001 y 100% tests verdes.",
+      "code": "* @openabap-package: $TMP\n* @openabap-type: CLAS\n* @openabap-title: Kata 02 - Refactorización Clean Core Tier-1\nCLASS zcl_kata02_cleancore DEFINITION PUBLIC FINAL CREATE PUBLIC.\n  PUBLIC SECTION.\n    INTERFACES if_oo_adt_classrun.\n    METHODS clasificar_riesgo\n      IMPORTING iv_limite       TYPE decfloat34\n      RETURNING VALUE(rv_nivel) TYPE string.\nENDCLASS.\n\nCLASS zcl_kata02_cleancore IMPLEMENTATION.\n  METHOD clasificar_riesgo.\n    rv_nivel = COND string(\n      WHEN iv_limite >= 50000 THEN 'BAJO'\n      WHEN iv_limite >= 20000 THEN 'MEDIO'\n      ELSE 'ALTO'\n    ).\n  ENDMETHOD.\n\n  METHOD if_oo_adt_classrun~main.\n    SELECT customer_id, company_name, credit_limit FROM zlab_customers INTO TABLE @DATA(lt_cust).\n    LOOP AT lt_cust INTO DATA(ls_c).\n      out->write( |{ ls_c-customer_id } ({ ls_c-company_name }) -> Riesgo: { me->clasificar_riesgo( ls_c-credit_limit ) }| ).\n    ENDLOOP.\n  ENDMETHOD.\nENDCLASS.\n\nCLASS ltc_kata02 DEFINITION FOR TESTING.\n  PRIVATE SECTION.\n    METHODS test_niveles_riesgo FOR TESTING.\nENDCLASS.\n\nCLASS ltc_kata02 IMPLEMENTATION.\n  METHOD test_niveles_riesgo.\n    DATA(lo_cut) = NEW zcl_kata02_cleancore( ).\n    cl_abap_unit_assert=>assert_equals( act = lo_cut->clasificar_riesgo( 80000 ) exp = 'BAJO' ).\n    cl_abap_unit_assert=>assert_equals( act = lo_cut->clasificar_riesgo( 25000 ) exp = 'MEDIO' ).\n    cl_abap_unit_assert=>assert_equals( act = lo_cut->clasificar_riesgo( 12000 ) exp = 'ALTO' ).\n  ENDMETHOD.\nENDCLASS.\n"
+    },
+    {
+      "id": "kata-cds-sql",
+      "title": "Kata 03: Consumo SQL de Open CDS View del Workbench",
+      "level": "Intermedio",
+      "trialEquivalent": "CDS Data Preview",
+      "fileName": "zcl_kata03_cds_query.abap",
+      "objective": "Consulta directamente la vista Open CDS materializada zlab_i_order_overview combinando JOINs y renderiza el resultado como tabla Open ALV.",
+      "code": "* @openabap-package: $TMP\n* @openabap-type: CLAS\n* @openabap-title: Kata 03 - Consumo SQL de Open CDS View\nCLASS zcl_kata03_cds_query DEFINITION PUBLIC FINAL CREATE PUBLIC.\n  PUBLIC SECTION.\n    INTERFACES if_oo_adt_classrun.\nENDCLASS.\n\nCLASS zcl_kata03_cds_query IMPLEMENTATION.\n  METHOD if_oo_adt_classrun~main.\n    SELECT order_id, company_name, country, net_amount, status_text\n      FROM zlab_i_order_overview\n      ORDER BY net_amount DESCENDING\n      INTO TABLE @DATA(lt_view).\n\n    out->write( |Registros leídos desde Open CDS zlab_i_order_overview: { lines( lt_view ) }| ).\n    out->write( data = lt_view name = 'Open CDS View: zlab_i_order_overview' ).\n  ENDMETHOD.\nENDCLASS.\n"
+    },
+    {
+      "id": "kata-fugr-luw",
+      "title": "Kata 04: Depuración /h + CALL FUNCTION + ROLLBACK WORK",
+      "level": "Avanzado",
+      "trialEquivalent": "SE37 / LUW / /h",
+      "fileName": "z_kata04_fugr_luw.abap",
+      "objective": "Combina módulos de función con manejo de EXCEPTIONS (sy-subrc), reversión transaccional ROLLBACK WORK y punto de parada BREAK-POINT para depurar con F5–F8.",
+      "code": "REPORT z_kata04_fugr_luw.\n* @openabap-package: $TMP\n* @openabap-type: PROG\n* @openabap-title: Kata 04 - CALL FUNCTION + ROLLBACK WORK + /h\n\nFUNCTION z_kata_aplicar_cargo.\n  IF iv_monto <= 0.\n    RAISE monto_cero.\n  ENDIF.\n  ev_con_iva = round( val = iv_monto * 121 / 100 dec = 2 ).\nENDFUNCTION.\n\nSTART-OF-SELECTION.\n  DATA lv_total TYPE p LENGTH 13 DECIMALS 2.\n  BREAK-POINT.\n  CALL FUNCTION 'Z_KATA_APLICAR_CARGO'\n    EXPORTING iv_monto = 500\n    IMPORTING ev_con_iva = lv_total\n    EXCEPTIONS monto_cero = 1.\n  cl_demo_output=>write( |Cargo con IVA (sy-subrc={ sy-subrc }): { lv_total } EUR| ).\n\n  DATA(ls_prueba) = VALUE #(\n    order_id = 'ORD-KATA-RB' customer_id = 'CUST-001' product_id = 'PRD-101'\n    quantity = 2 net_amount = lv_total currency = 'EUR' status = 'DRAFT' created_on = sy-datum\n  ).\n  INSERT zlab_orders FROM ls_prueba.\n  ROLLBACK WORK.\n  SELECT COUNT(*) FROM zlab_orders WHERE order_id = 'ORD-KATA-RB' INTO @DATA(lv_existe).\n  cl_demo_output=>write( |Filas residuales tras ROLLBACK WORK: { lv_existe } (esperado = 0)| ).\n  cl_demo_output=>display( ).\n"
+    }
+  ]
+}

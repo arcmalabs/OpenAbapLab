@@ -198,6 +198,10 @@ function lintAbapCode(code) {
     let insideCatch = false;
     let catchLine = 0;
     let catchHasStatements = false;
+    let hasClassrunInterface = /\bINTERFACES\s+if_oo_adt_classrun\b/i.test(code);
+    let hasReportStatement = /^\s*REPORT\s+\w+/im.test(code);
+    let warnedOutInReport = false;
+    const guardedFaeTables = new Set();
     for (let i = 0; i < lines.length; i++) {
         const rawLine = lines[i];
         const lineNum = i + 1;
@@ -302,6 +306,53 @@ function lintAbapCode(code) {
                 severity: 'info',
                 message: 'Uso de SELECT * detectado.',
                 suggestion: 'Especifica la lista explícita de columnas necesarias para optimizar ancho de banda y memoria.',
+            });
+        }
+        // Track IS NOT INITIAL / lines(...) > 0 guards for FOR ALL ENTRIES safety
+        const notInitGuard = codeOnly.match(/\bIF\s+(?:NOT\s+)?(\w+)\s+IS\s+NOT\s+INITIAL\b/i);
+        if (notInitGuard) {
+            guardedFaeTables.add(notInitGuard[1].toLowerCase());
+        }
+        const notIsInitGuard = codeOnly.match(/\bIF\s+NOT\s+(\w+)\s+IS\s+INITIAL\b/i);
+        if (notIsInitGuard) {
+            guardedFaeTables.add(notIsInitGuard[1].toLowerCase());
+        }
+        const linesGuard = codeOnly.match(/\bIF\s+lines\(\s*(\w+)\s*\)\s*(?:>|>=|<>)\s*0\b/i);
+        if (linesGuard) {
+            guardedFaeTables.add(linesGuard[1].toLowerCase());
+        }
+        // FOR ALL ENTRIES without IS NOT INITIAL guard (classic SAP full-table-scan pitfall)
+        const faeMatch = codeOnly.match(/\bFOR\s+ALL\s+ENTRIES\s+IN\s+@?(\w+)\b/i);
+        if (faeMatch && !guardedFaeTables.has(faeMatch[1].toLowerCase())) {
+            issues.push({
+                line: lineNum,
+                ruleId: 'PERF-FAE',
+                severity: 'warning',
+                message: `FOR ALL ENTRIES IN ${faeMatch[1].toUpperCase()} sin comprobación previa IS NOT INITIAL: si la tabla está vacía, SAP real lee TODA la tabla de BD.`,
+                suggestion: `Protege siempre el SELECT con: IF ${faeMatch[1]} IS NOT INITIAL. ... ENDIF.`,
+            });
+        }
+        // Packed TYPE p without DECIMALS (in real SAP ABAP, TYPE p defaults to 0 decimals and rounds away cents!)
+        if (/\bTYPE\s+p\b/i.test(codeOnly) &&
+            !/\bDECIMALS\s+\d+/i.test(codeOnly) &&
+            !/\bTYPE\s+p\s+LENGTH\s+\d+\s+DECIMALS\s+\d+/i.test(codeOnly)) {
+            issues.push({
+                line: lineNum,
+                ruleId: 'TYPE-P-DEC',
+                severity: 'warning',
+                message: 'Declaración TYPE p sin DECIMALS: en SAP ABAP real TYPE p tiene 0 decimales y trunca/redondea céntimos.',
+                suggestion: 'Especifica TYPE p LENGTH 13 DECIMALS 2 en variables/estructuras, o usa TYPE decfloat34 en firmas de métodos.',
+            });
+        }
+        // out->write( ) outside IF_OO_ADT_CLASSRUN (does not compile in real SAP REPORT programs)
+        if (!warnedOutInReport && (hasReportStatement || !hasClassrunInterface) && /\bout->write\s*\(/i.test(codeOnly)) {
+            warnedOutInReport = true;
+            issues.push({
+                line: lineNum,
+                ruleId: 'SYNTAX-OUT',
+                severity: 'warning',
+                message: 'out->write( ) solo existe en clases con INTERFACES if_oo_adt_classrun (no compila en un REPORT real de SAP).',
+                suggestion: 'En un REPORT usa cl_demo_output=>write( ) o WRITE /; en ABAP Cloud usa CLASS ... INTERFACES if_oo_adt_classrun.',
             });
         }
     }
@@ -2100,13 +2151,15 @@ REPORT z_ago_c1_01_variables_tipos.
 *----------------------------------------------------------------------*
 
 " 1. CONSTANTS: valores fijos que no cambian durante la ejecución
-CONSTANTS lc_tasa_iva TYPE p VALUE 21.
+"    Nota SAP real: en TYPE p especifica siempre LENGTH y DECIMALS
+"    (sin DECIMALS, SAP redondea a 0 decimales y pierde los céntimos).
+CONSTANTS lc_tasa_iva TYPE p LENGTH 5 DECIMALS 2 VALUE 21.
 CONSTANTS lc_moneda   TYPE string VALUE 'EUR'.
 
 " 2. Declaración clásica de variables elementales (convención lv_ = local variable)
 DATA lv_alumno   TYPE string VALUE 'Estudiante Agora'.
 DATA lv_unidades TYPE i VALUE 4.
-DATA lv_precio   TYPE p VALUE 125.
+DATA lv_precio   TYPE p LENGTH 13 DECIMALS 2 VALUE 125.
 DATA lv_activo   TYPE abap_bool VALUE abap_true.
 
 " 3. Declaración inline moderna (ABAP 7.40+): el compilador infiere el tipo
@@ -2114,15 +2167,17 @@ DATA(lv_subtotal) = lv_unidades * lv_precio.
 DATA(lv_iva)      = round( val = lv_subtotal * lc_tasa_iva / 100 dec = 2 ).
 DATA(lv_total)    = lv_subtotal + lv_iva.
 
-" 4. Salida formateada por consola (out->write)
-out->write( '=== CURSO 1 · LECCIÓN 01: VARIABLES Y TIPOS ===' ).
-out->write( |Alumno: { lv_alumno } · Matrícula activa: { lv_activo }| ).
-out->write( |Cálculo -> { lv_unidades } uds x { lv_precio } { lc_moneda } = { lv_subtotal } { lc_moneda }| ).
-out->write( |IVA ({ lc_tasa_iva }%): { lv_iva DECIMALS = 2 } { lc_moneda }| ).
-out->write( |Total factura: { lv_total DECIMALS = 2 } { lc_moneda }| ).
+" 4. Salida en un REPORT real: usa cl_demo_output=>write( ) o WRITE /
+"    (out->write( ) pertenece exclusivamente a clases ABAP Cloud IF_OO_ADT_CLASSRUN)
+cl_demo_output=>write( '=== CURSO 1 · LECCIÓN 01: VARIABLES Y TIPOS ===' ).
+cl_demo_output=>write( |Alumno: { lv_alumno } · Matrícula activa: { lv_activo }| ).
+cl_demo_output=>write( |Cálculo -> { lv_unidades } uds x { lv_precio } { lc_moneda } = { lv_subtotal } { lc_moneda }| ).
+cl_demo_output=>write( |IVA ({ lc_tasa_iva }%): { lv_iva DECIMALS = 2 } { lc_moneda }| ).
+cl_demo_output=>write( |Total factura: { lv_total DECIMALS = 2 } { lc_moneda }| ).
 
 " 5. Variables de sistema (estructura SY disponible en todo programa ABAP)
-out->write( |Sistema -> Fecha: { sy-datum } · Hora: { sy-uzeit } · Usuario: { sy-uname }| ).
+cl_demo_output=>write( |Sistema -> Fecha: { sy-datum } · Hora: { sy-uzeit } · Usuario: { sy-uname }| ).
+cl_demo_output=>display( ).
 
 *----------------------------------------------------------------------*
 * RETO PRÁCTICO PARA EL ALUMNO:
@@ -2157,11 +2212,11 @@ REPORT z_ago_c1_02_strings_funciones.
 DATA(lv_bruto) = '   abap   moderno   en   agora   '.
 DATA(lv_limpio) = condense( val = lv_bruto ).
 
-out->write( '=== CURSO 1 · LECCIÓN 02: CADENAS Y FUNCIONES ===' ).
-out->write( |Texto original   : "{ lv_bruto }" (len={ strlen( lv_bruto ) })| ).
-out->write( |Tras condense( ) : "{ lv_limpio }" (len={ strlen( lv_limpio ) })| ).
-out->write( |Mayúsculas       : { to_upper( lv_limpio ) }| ).
-out->write( |Minúsculas       : { to_lower( lv_limpio ) }| ).
+cl_demo_output=>write( '=== CURSO 1 · LECCIÓN 02: CADENAS Y FUNCIONES ===' ).
+cl_demo_output=>write( |Texto original   : "{ lv_bruto }" (len={ strlen( lv_bruto ) })| ).
+cl_demo_output=>write( |Tras condense( ) : "{ lv_limpio }" (len={ strlen( lv_limpio ) })| ).
+cl_demo_output=>write( |Mayúsculas       : { to_upper( lv_limpio ) }| ).
+cl_demo_output=>write( |Minúsculas       : { to_lower( lv_limpio ) }| ).
 
 " Extracción por posición (base 0 en funciones modernas ABAP)
 DATA(lv_codigo) = 'ES-2026-AGORA-001'.
@@ -2172,18 +2227,19 @@ DATA(lv_anio)   = substring( val = lv_codigo off = 3 len = 4 ).
 DATA(lv_escuela) = segment( val = lv_codigo index = 3 sep = '-' ).
 DATA(lv_numero)  = segment( val = lv_codigo index = 4 sep = '-' ).
 
-out->write( |Código analizado : { lv_codigo }| ).
-out->write( |  País={ lv_pais } · Año={ lv_anio } · Academia={ lv_escuela } · Nº={ lv_numero }| ).
+cl_demo_output=>write( |Código analizado : { lv_codigo }| ).
+cl_demo_output=>write( |  País={ lv_pais } · Año={ lv_anio } · Academia={ lv_escuela } · Nº={ lv_numero }| ).
 
 " Búsqueda y sustitución
 DATA(lv_actualizado) = replace( val = lv_codigo sub = '2026' with = '2027' ).
-out->write( |Código renovado  : { lv_actualizado }| ).
+cl_demo_output=>write( |Código renovado  : { lv_actualizado }| ).
 
 IF contains( val = lv_codigo sub = 'AGORA' ).
-  out->write( 'Verificación contains( ): el código pertenece a la academia AGORA.' ).
+  cl_demo_output=>write( 'Verificación contains( ): el código pertenece a la academia AGORA.' ).
 ENDIF.
 
-out->write( |Palabra invertida: { reverse( 'ABAP' ) }| ).
+cl_demo_output=>write( |Palabra invertida: { reverse( 'ABAP' ) }| ).
+cl_demo_output=>display( ).
 
 *----------------------------------------------------------------------*
 * RETO PRÁCTICO PARA EL ALUMNO:
@@ -2214,7 +2270,7 @@ REPORT z_ago_c1_03_control_flujo.
 *   3) Iterar con DO ... TIMES y WHILE usando sy-index, CONTINUE y EXIT.
 *----------------------------------------------------------------------*
 
-out->write( '=== CURSO 1 · LECCIÓN 03: CONTROL DE FLUJO ===' ).
+cl_demo_output=>write( '=== CURSO 1 · LECCIÓN 03: CONTROL DE FLUJO ===' ).
 
 " 1. IF / ELSEIF / ELSE clásico
 DATA(lv_nota) = 86.
@@ -2229,7 +2285,7 @@ ELSEIF lv_nota >= 50.
 ELSE.
   lv_calificacion = 'Necesita refuerzo'.
 ENDIF.
-out->write( |Evaluación IF -> Nota: { lv_nota } => { lv_calificacion }| ).
+cl_demo_output=>write( |Evaluación IF -> Nota: { lv_nota } => { lv_calificacion }| ).
 
 " 2. Equivalente moderno en una sola expresión: COND
 DATA(lv_badge) = COND string(
@@ -2238,7 +2294,7 @@ DATA(lv_badge) = COND string(
   WHEN lv_nota >= 50 THEN 'BRONCE'
   ELSE 'EN_PROGRESO'
 ).
-out->write( |Insignia COND -> { lv_badge }| ).
+cl_demo_output=>write( |Insignia COND -> { lv_badge }| ).
 
 " 3. CASE y SWITCH para valores discretos
 DATA(lv_nivel_codigo) = 'B2'.
@@ -2249,7 +2305,7 @@ DATA(lv_ruta) = SWITCH string( lv_nivel_codigo
   WHEN 'C1' THEN 'Curso 4: Experto ABAP Cloud'
   ELSE 'Nivel personalizado'
 ).
-out->write( |Itinerario SWITCH ({ lv_nivel_codigo }) -> { lv_ruta }| ).
+cl_demo_output=>write( |Itinerario SWITCH ({ lv_nivel_codigo }) -> { lv_ruta }| ).
 
 " 4. Bucle DO ... TIMES con sy-index, CONTINUE (saltar pares) y EXIT
 DATA(lv_suma_impares) = 0.
@@ -2260,19 +2316,20 @@ DO 10 TIMES.
   ENDIF.
   lv_suma_impares += sy-index.
   IF sy-index = 7.
-    out->write( |Bucle DO detenido anticipadamente en sy-index={ sy-index } con EXIT.| ).
+    cl_demo_output=>write( |Bucle DO detenido anticipadamente en sy-index={ sy-index } con EXIT.| ).
     EXIT.
   ENDIF.
 ENDDO.
-out->write( |Suma acumulada de impares (1+3+5+7) = { lv_suma_impares }| ).
+cl_demo_output=>write( |Suma acumulada de impares (1+3+5+7) = { lv_suma_impares }| ).
 
 " 5. Bucle WHILE controlado por condición
 DATA(lv_cuenta) = 3.
 WHILE lv_cuenta > 0.
-  out->write( |Cuenta atrás WHILE: { lv_cuenta }...| ).
+  cl_demo_output=>write( |Cuenta atrás WHILE: { lv_cuenta }...| ).
   lv_cuenta -= 1.
 ENDWHILE.
-out->write( 'Despegue completado.' ).
+cl_demo_output=>write( 'Despegue completado.' ).
+cl_demo_output=>display( ).
 
 *----------------------------------------------------------------------*
 * RETO PRÁCTICO PARA EL ALUMNO:
@@ -2334,29 +2391,30 @@ APPEND VALUE ty_modulo_curso(
 DELETE lt_modulos WHERE horas = 0.
 SORT lt_modulos BY horas DESCENDING.
 
-out->write( '=== CURSO 1 · LECCIÓN 04: TABLAS INTERNAS ===' ).
-out->write( |Catálogo activo ({ lines( lt_modulos ) } módulos):| ).
+cl_demo_output=>write( '=== CURSO 1 · LECCIÓN 04: TABLAS INTERNAS ===' ).
+cl_demo_output=>write( |Catálogo activo ({ lines( lt_modulos ) } módulos):| ).
 
 DATA(lv_total_horas) = 0.
 LOOP AT lt_modulos INTO DATA(ls_mod).
   lv_total_horas += ls_mod-horas.
-  out->write( |  [{ sy-tabix }] { ls_mod-codigo } · { ls_mod-titulo } ({ ls_mod-nivel }) -> { ls_mod-horas }h| ).
+  cl_demo_output=>write( |  [{ sy-tabix }] { ls_mod-codigo } · { ls_mod-titulo } ({ ls_mod-nivel }) -> { ls_mod-horas }h| ).
 ENDLOOP.
-out->write( |Duración total del itinerario: { lv_total_horas } horas| ).
+cl_demo_output=>write( |Duración total del itinerario: { lv_total_horas } horas| ).
 
 " 4. Búsqueda puntual con READ TABLE y verificación obligatoria de sy-subrc
 READ TABLE lt_modulos INTO DATA(ls_buscado) WITH KEY codigo = 'M03'.
 IF sy-subrc = 0.
-  out->write( |READ TABLE OK (sy-subrc=0): encontrado "{ ls_buscado-titulo }" ({ ls_buscado-horas }h)| ).
+  cl_demo_output=>write( |READ TABLE OK (sy-subrc=0): encontrado "{ ls_buscado-titulo }" ({ ls_buscado-horas }h)| ).
 ELSE.
-  out->write( |READ TABLE sin resultados (sy-subrc={ sy-subrc })| ).
+  cl_demo_output=>write( |READ TABLE sin resultados (sy-subrc={ sy-subrc })| ).
 ENDIF.
 
 " 5. Recorrido filtrado con LOOP AT ... WHERE
-out->write( 'Módulos de nivel AVANZADO:' ).
+cl_demo_output=>write( 'Módulos de nivel AVANZADO:' ).
 LOOP AT lt_modulos INTO DATA(ls_adv) WHERE nivel = 'AVANZADO'.
-  out->write( |  * { ls_adv-codigo } - { ls_adv-titulo }| ).
+  cl_demo_output=>write( |  * { ls_adv-codigo } - { ls_adv-titulo }| ).
 ENDLOOP.
+cl_demo_output=>display( ).
 
 *----------------------------------------------------------------------*
 * RETO PRÁCTICO PARA EL ALUMNO:
@@ -2392,9 +2450,9 @@ REPORT z_ago_c2_01_modularizacion.
 
 " 1. Subrutina local clásica (FORM / ENDFORM)
 FORM calcular_precio_final
-  USING    iv_base    TYPE p
-           iv_dto_pct TYPE p
-  CHANGING cv_final   TYPE p.
+  USING    iv_base    TYPE decfloat34
+           iv_dto_pct TYPE decfloat34
+  CHANGING cv_final   TYPE decfloat34.
   DATA(lv_dto) = round( val = iv_base * iv_dto_pct / 100 dec = 2 ).
   cv_final = iv_base - lv_dto.
 ENDFORM.
@@ -2412,12 +2470,12 @@ FUNCTION z_ago_validar_cupo.
 ENDFUNCTION.
 
 START-OF-SELECTION.
-  out->write( '=== CURSO 2 · LECCIÓN 01: MODULARIZACIÓN ===' ).
+  cl_demo_output=>write( '=== CURSO 2 · LECCIÓN 01: MODULARIZACIÓN ===' ).
 
   " Invocación de subrutina FORM
-  DATA lv_matricula TYPE p VALUE 0.
+  DATA lv_matricula TYPE p LENGTH 13 DECIMALS 2 VALUE 0.
   PERFORM calcular_precio_final USING 600 15 CHANGING lv_matricula.
-  out->write( |PERFORM calcular_precio_final (600 EUR - 15%): { lv_matricula DECIMALS = 2 } EUR| ).
+  cl_demo_output=>write( |PERFORM calcular_precio_final (600 EUR - 15%): { lv_matricula DECIMALS = 2 } EUR| ).
 
   " Caso A: CALL FUNCTION exitoso (sy-subrc = 0)
   DATA lv_libres TYPE i.
@@ -2435,7 +2493,7 @@ START-OF-SELECTION.
       aula_completa        = 2
       OTHERS               = 3.
 
-  out->write( |CALL FUNCTION Caso A -> sy-subrc={ sy-subrc } · Estado={ lv_estado } · Libres={ lv_libres }| ).
+  cl_demo_output=>write( |CALL FUNCTION Caso A -> sy-subrc={ sy-subrc } · Estado={ lv_estado } · Libres={ lv_libres }| ).
 
   " Caso B: CALL FUNCTION con excepción clásica aula_completa (sy-subrc = 2)
   CALL FUNCTION 'Z_AGO_VALIDAR_CUPO'
@@ -2451,8 +2509,9 @@ START-OF-SELECTION.
       OTHERS               = 3.
 
   IF sy-subrc = 2.
-    out->write( 'CALL FUNCTION Caso B -> sy-subrc=2 capturado: el aula ha alcanzado su aforo máximo.' ).
+    cl_demo_output=>write( 'CALL FUNCTION Caso B -> sy-subrc=2 capturado: el aula ha alcanzado su aforo máximo.' ).
   ENDIF.
+  cl_demo_output=>display( ).
 
 *----------------------------------------------------------------------*
 * RETO PRÁCTICO PARA EL ALUMNO:
@@ -2487,7 +2546,7 @@ REPORT z_ago_c2_02_abap_sql_luw.
 *   3) Modificar datos con INSERT/UPDATE y entender ROLLBACK WORK vs COMMIT WORK.
 *----------------------------------------------------------------------*
 
-out->write( '=== CURSO 2 · LECCIÓN 02: ABAP SQL Y LUW ===' ).
+cl_demo_output=>write( '=== CURSO 2 · LECCIÓN 02: ABAP SQL Y LUW ===' ).
 
 " 1. SELECT con variable host (@lv_min_importe) y ordenación descendente
 DATA(lv_min_importe) = 1500.
@@ -2497,9 +2556,9 @@ SELECT order_id, customer_id, net_amount, status
   ORDER BY net_amount DESCENDING
   INTO TABLE @DATA(lt_grandes).
 
-out->write( |Pedidos >= { lv_min_importe } EUR: { sy-dbcnt } registros (sy-subrc={ sy-subrc })| ).
+cl_demo_output=>write( |Pedidos >= { lv_min_importe } EUR: { sy-dbcnt } registros (sy-subrc={ sy-subrc })| ).
 LOOP AT lt_grandes INTO DATA(ls_ord).
-  out->write( |  -> { ls_ord-order_id } · Cliente { ls_ord-customer_id } · { ls_ord-net_amount } EUR [{ ls_ord-status }]| ).
+  cl_demo_output=>write( |  -> { ls_ord-order_id } · Cliente { ls_ord-customer_id } · { ls_ord-net_amount } EUR [{ ls_ord-status }]| ).
 ENDLOOP.
 
 " 2. SELECT SINGLE para recuperar un único registro por clave
@@ -2509,7 +2568,7 @@ SELECT SINGLE customer_id, company_name, country, tier
   INTO @DATA(ls_cliente).
 
 IF sy-subrc = 0.
-  out->write( |SELECT SINGLE -> { ls_cliente-company_name } ({ ls_cliente-country }) · Tier: { ls_cliente-tier }| ).
+  cl_demo_output=>write( |SELECT SINGLE -> { ls_cliente-company_name } ({ ls_cliente-country }) · Tier: { ls_cliente-tier }| ).
 ENDIF.
 
 " 3. Práctica transaccional LUW: INSERT + UPDATE + ROLLBACK WORK
@@ -2536,12 +2595,13 @@ SELECT SINGLE order_id, status, net_amount
   INTO @DATA(ls_verif).
 SELECT COUNT(*) FROM zlab_orders INTO @DATA(lv_total_durante).
 
-out->write( |Dentro de la LUW -> { ls_verif-order_id }={ ls_verif-status } · Total filas: { lv_total_durante }| ).
+cl_demo_output=>write( |Dentro de la LUW -> { ls_verif-order_id }={ ls_verif-status } · Total filas: { lv_total_durante }| ).
 
 " Revertimos la transacción de práctica con ROLLBACK WORK
 ROLLBACK WORK.
 SELECT COUNT(*) FROM zlab_orders INTO @DATA(lv_total_despues).
-out->write( |Tras ROLLBACK WORK -> Antes: { lv_total_antes } · Durante: { lv_total_durante } · Después: { lv_total_despues }| ).
+cl_demo_output=>write( |Tras ROLLBACK WORK -> Antes: { lv_total_antes } · Durante: { lv_total_durante } · Después: { lv_total_despues }| ).
+cl_demo_output=>display( ).
 
 *----------------------------------------------------------------------*
 * RETO PRÁCTICO PARA EL ALUMNO:
@@ -2576,7 +2636,7 @@ TABLES: zlab_products.
 SELECTION-SCREEN BEGIN OF BLOCK b_filtros WITH FRAME TITLE 'Curso 2 · Filtros de Catálogo Sintético'.
   SELECT-OPTIONS: s_prod FOR zlab_products-product_id DEFAULT 'PRD-101' TO 'PRD-104'.
   PARAMETERS: p_cat   TYPE string DEFAULT 'HARDWARE',
-              p_maxpr TYPE p DEFAULT 1000 OBLIGATORY,
+              p_maxpr TYPE p LENGTH 13 DECIMALS 2 DEFAULT 1000 OBLIGATORY,
               p_alv   AS CHECKBOX DEFAULT 'X'.
 SELECTION-SCREEN END OF BLOCK b_filtros.
 
@@ -2598,7 +2658,7 @@ TOP-OF-PAGE.
 
 START-OF-SELECTION.
   DATA lt_productos TYPE STANDARD TABLE OF zlab_products.
-  DATA lv_valor_inv TYPE p VALUE 0.
+  DATA lv_valor_inv TYPE p LENGTH 13 DECIMALS 2 VALUE 0.
 
   SELECT product_id, sku, name, category, unit_price, currency, stock
     FROM zlab_products
@@ -2675,9 +2735,9 @@ REPORT z_ago_c2_04_field_symbols_debug.
 
 TYPES: BEGIN OF ty_evaluacion,
          alumno   TYPE string,
-         teoria   TYPE p,
-         practica TYPE p,
-         media    TYPE p,
+         teoria   TYPE p LENGTH 5 DECIMALS 2,
+         practica TYPE p LENGTH 5 DECIMALS 2,
+         media    TYPE p LENGTH 5 DECIMALS 2,
          apto     TYPE string,
        END OF ty_evaluacion.
 
@@ -2690,7 +2750,7 @@ DATA(lt_clase) = VALUE tt_evaluaciones(
   ( alumno = 'Mateo Silva'  teoria = 40 practica = 50 )
 ).
 
-out->write( '=== CURSO 2 · LECCIÓN 04: FIELD-SYMBOLS Y DEBUG /h ===' ).
+cl_demo_output=>write( '=== CURSO 2 · LECCIÓN 04: FIELD-SYMBOLS Y DEBUG /h ===' ).
 
 " Punto de interrupción didáctico: inspecciona LT_CLASE antes y durante el bucle
 BREAK-POINT.
@@ -2708,9 +2768,10 @@ ENDLOOP.
 
 " Comprobación: los cambios hechos a través de <ls_eval> quedaron guardados en lt_clase
 LOOP AT lt_clase INTO DATA(ls_final).
-  out->write( |  [{ sy-tabix }] { ls_final-alumno } · Media ponderada: { ls_final-media DECIMALS = 2 } -> { ls_final-apto }| ).
+  cl_demo_output=>write( |  [{ sy-tabix }] { ls_final-alumno } · Media ponderada: { ls_final-media DECIMALS = 2 } -> { ls_final-apto }| ).
 ENDLOOP.
-out->write( |Resumen del grupo: { lv_aprobados } de { lines( lt_clase ) } alumnos aptos.| ).
+cl_demo_output=>write( |Resumen del grupo: { lv_aprobados } de { lines( lt_clase ) } alumnos aptos.| ).
+cl_demo_output=>display( ).
 
 *----------------------------------------------------------------------*
 * RETO PRÁCTICO PARA EL ALUMNO:
@@ -2746,8 +2807,8 @@ out->write( |Resumen del grupo: { lv_aprobados } de { lines( lt_clase ) } alumno
 
 INTERFACE zif_ago_c3_estrategia.
   METHODS calcular_precio_neto
-    IMPORTING iv_importe_bruto TYPE p
-    RETURNING VALUE(rv_neto)   TYPE p.
+    IMPORTING iv_importe_bruto TYPE decfloat34
+    RETURNING VALUE(rv_neto)   TYPE decfloat34.
 
   METHODS get_nombre_tarifa
     RETURNING VALUE(rv_nombre) TYPE string.
@@ -2757,27 +2818,25 @@ ENDINTERFACE.
 CLASS lcl_tarifa_academica DEFINITION.
   PUBLIC SECTION.
     INTERFACES zif_ago_c3_estrategia.
-    METHODS calcular_precio_neto
-      IMPORTING iv_importe_bruto TYPE p
-      RETURNING VALUE(rv_neto)   TYPE p.
-    METHODS get_nombre_tarifa
-      RETURNING VALUE(rv_nombre) TYPE string.
+    ALIASES calcular_precio_neto FOR zif_ago_c3_estrategia~calcular_precio_neto.
+    ALIASES get_nombre_tarifa    FOR zif_ago_c3_estrategia~get_nombre_tarifa.
 ENDCLASS.
 
 CLASS lcl_tarifa_academica IMPLEMENTATION.
-  METHOD calcular_precio_neto.
+  METHOD zif_ago_c3_estrategia~calcular_precio_neto.
     rv_neto = round( val = iv_importe_bruto * 80 / 100 dec = 2 ).
   ENDMETHOD.
 
-  METHOD get_nombre_tarifa.
+  METHOD zif_ago_c3_estrategia~get_nombre_tarifa.
     rv_nombre = 'Tarifa Académica (-20%)'.
   ENDMETHOD.
 ENDCLASS.
 
 DATA(lo_demo) = NEW lcl_tarifa_academica( ).
-out->write( '=== CURSO 3 · LECCIÓN 01: INTERFACES GLOBALES ===' ).
-out->write( |Contrato implementado: { lo_demo->get_nombre_tarifa( ) }| ).
-out->write( |Precio neto sobre 500 EUR: { lo_demo->calcular_precio_neto( iv_importe_bruto = 500 ) DECIMALS = 2 } EUR| ).
+cl_demo_output=>write( '=== CURSO 3 · LECCIÓN 01: INTERFACES GLOBALES ===' ).
+cl_demo_output=>write( |Contrato implementado: { lo_demo->get_nombre_tarifa( ) }| ).
+cl_demo_output=>write( |Precio neto sobre 500 EUR: { lo_demo->calcular_precio_neto( iv_importe_bruto = 500 ) DECIMALS = 2 } EUR| ).
+cl_demo_output=>display( ).
 `,
     },
     {
@@ -2806,15 +2865,25 @@ out->write( |Precio neto sobre 500 EUR: { lo_demo->calcular_precio_neto( iv_impo
 CLASS zcl_ago_c3_oo_herencia DEFINITION PUBLIC CREATE PUBLIC.
   PUBLIC SECTION.
     INTERFACES zif_ago_c3_estrategia.
+    INTERFACES if_oo_adt_classrun.
+    ALIASES calcular_precio_neto FOR zif_ago_c3_estrategia~calcular_precio_neto.
+    ALIASES get_nombre_tarifa    FOR zif_ago_c3_estrategia~get_nombre_tarifa.
     METHODS constructor
-      IMPORTING iv_dto_pct TYPE p DEFAULT 5.
-    METHODS calcular_precio_neto
-      IMPORTING iv_importe_bruto TYPE p
-      RETURNING VALUE(rv_neto)   TYPE p.
-    METHODS get_nombre_tarifa
-      RETURNING VALUE(rv_nombre) TYPE string.
+      IMPORTING iv_dto_pct TYPE decfloat34 DEFAULT 5.
   PROTECTED SECTION.
-    DATA mv_dto_pct TYPE p.
+    DATA mv_dto_pct TYPE p LENGTH 5 DECIMALS 2.
+ENDCLASS.
+
+" Subclase que hereda de zcl_ago_c3_oo_herencia y redefine el cálculo
+CLASS lcl_tarifa_vip DEFINITION INHERITING FROM zcl_ago_c3_oo_herencia.
+  PUBLIC SECTION.
+    METHODS constructor
+      IMPORTING iv_dto_pct  TYPE decfloat34 DEFAULT 10
+                iv_bono_vip TYPE decfloat34 DEFAULT 50.
+    METHODS zif_ago_c3_estrategia~calcular_precio_neto REDEFINITION.
+    METHODS zif_ago_c3_estrategia~get_nombre_tarifa    REDEFINITION.
+  PRIVATE SECTION.
+    DATA mv_bono_vip TYPE p LENGTH 13 DECIMALS 2.
 ENDCLASS.
 
 CLASS zcl_ago_c3_oo_herencia IMPLEMENTATION.
@@ -2822,26 +2891,23 @@ CLASS zcl_ago_c3_oo_herencia IMPLEMENTATION.
     me->mv_dto_pct = iv_dto_pct.
   ENDMETHOD.
 
-  METHOD calcular_precio_neto.
+  METHOD zif_ago_c3_estrategia~calcular_precio_neto.
     DATA(lv_dto) = iv_importe_bruto * me->mv_dto_pct / 100.
     rv_neto = round( val = iv_importe_bruto - lv_dto dec = 2 ).
   ENDMETHOD.
 
-  METHOD get_nombre_tarifa.
+  METHOD zif_ago_c3_estrategia~get_nombre_tarifa.
     rv_nombre = |Tarifa Estándar (-{ me->mv_dto_pct }%)|.
   ENDMETHOD.
-ENDCLASS.
 
-" Subclase que hereda de zcl_ago_c3_oo_herencia y redefine el cálculo
-CLASS lcl_tarifa_vip DEFINITION INHERITING FROM zcl_ago_c3_oo_herencia.
-  PUBLIC SECTION.
-    METHODS constructor
-      IMPORTING iv_dto_pct  TYPE p DEFAULT 10
-                iv_bono_vip TYPE p DEFAULT 50.
-    METHODS calcular_precio_neto REDEFINITION.
-    METHODS get_nombre_tarifa    REDEFINITION.
-  PRIVATE SECTION.
-    DATA mv_bono_vip TYPE p.
+  METHOD if_oo_adt_classrun~main.
+    out->write( '=== CURSO 3 · LECCIÓN 02: ABAP OO Y HERENCIA ===' ).
+    DATA(lo_base) = NEW zcl_ago_c3_oo_herencia( iv_dto_pct = 10 ).
+    DATA(lo_vip)  = NEW lcl_tarifa_vip( iv_dto_pct = 10 iv_bono_vip = 50 ).
+
+    out->write( |{ lo_base->get_nombre_tarifa( ) } sobre 1000 EUR -> { lo_base->calcular_precio_neto( iv_importe_bruto = 1000 ) DECIMALS = 2 } EUR| ).
+    out->write( |{ lo_vip->get_nombre_tarifa( ) } sobre 1000 EUR -> { lo_vip->calcular_precio_neto( iv_importe_bruto = 1000 ) DECIMALS = 2 } EUR| ).
+  ENDMETHOD.
 ENDCLASS.
 
 CLASS lcl_tarifa_vip IMPLEMENTATION.
@@ -2850,26 +2916,18 @@ CLASS lcl_tarifa_vip IMPLEMENTATION.
     me->mv_bono_vip = iv_bono_vip.
   ENDMETHOD.
 
-  METHOD calcular_precio_neto.
-    DATA(lv_tras_dto) = super->calcular_precio_neto( iv_importe_bruto = iv_importe_bruto ).
-    rv_neto = COND p(
+  METHOD zif_ago_c3_estrategia~calcular_precio_neto.
+    DATA(lv_tras_dto) = super->zif_ago_c3_estrategia~calcular_precio_neto( iv_importe_bruto = iv_importe_bruto ).
+    rv_neto = COND decfloat34(
       WHEN lv_tras_dto > me->mv_bono_vip THEN lv_tras_dto - me->mv_bono_vip
       ELSE 0
     ).
   ENDMETHOD.
 
-  METHOD get_nombre_tarifa.
+  METHOD zif_ago_c3_estrategia~get_nombre_tarifa.
     rv_nombre = |Tarifa VIP (-{ me->mv_dto_pct }% y bono -{ me->mv_bono_vip } EUR)|.
   ENDMETHOD.
 ENDCLASS.
-
-*--- Ejecución demostrativa de herencia y polimorfismo ---*
-out->write( '=== CURSO 3 · LECCIÓN 02: ABAP OO Y HERENCIA ===' ).
-DATA(lo_base) = NEW zcl_ago_c3_oo_herencia( iv_dto_pct = 10 ).
-DATA(lo_vip)  = NEW lcl_tarifa_vip( iv_dto_pct = 10 iv_bono_vip = 50 ).
-
-out->write( |{ lo_base->get_nombre_tarifa( ) } sobre 1000 EUR -> { lo_base->calcular_precio_neto( iv_importe_bruto = 1000 ) DECIMALS = 2 } EUR| ).
-out->write( |{ lo_vip->get_nombre_tarifa( ) } sobre 1000 EUR -> { lo_vip->calcular_precio_neto( iv_importe_bruto = 1000 ) DECIMALS = 2 } EUR| ).
 `,
     },
     {
@@ -2927,7 +2985,7 @@ CLASS lcl_gestor_almacen IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
-out->write( '=== CURSO 3 · LECCIÓN 03: EXCEPCIONES BASADAS EN CLASES ===' ).
+cl_demo_output=>write( '=== CURSO 3 · LECCIÓN 03: EXCEPCIONES BASADAS EN CLASES ===' ).
 
 " Caso 1: Reserva correcta
 TRY.
@@ -2936,9 +2994,9 @@ TRY.
       iv_disponible = 85
       iv_solicitado = 20
     ).
-    out->write( |Caso 1 OK -> Reserva confirmada. Stock restante: { lv_queda } uds.| ).
+    cl_demo_output=>write( |Caso 1 OK -> Reserva confirmada. Stock restante: { lv_queda } uds.| ).
   CATCH zcx_ago_stock INTO DATA(lx_ok).
-    out->write( |Error inesperado: { lx_ok->get_text( ) }| ).
+    cl_demo_output=>write( |Error inesperado: { lx_ok->get_text( ) }| ).
 ENDTRY.
 
 " Caso 2: Error de negocio capturado con bloque CLEANUP
@@ -2949,18 +3007,19 @@ TRY.
       iv_solicitado = 30
     ).
   CATCH zcx_ago_stock INTO DATA(lx_stock).
-    out->write( |Caso 2 capturado (ZCX_AGO_STOCK): { lx_stock->get_text( ) }| ).
+    cl_demo_output=>write( |Caso 2 capturado (ZCX_AGO_STOCK): { lx_stock->get_text( ) }| ).
   CLEANUP.
-    out->write( '  CLEANUP ejecutado: bloqueo temporal de inventario liberado.' ).
+    cl_demo_output=>write( '  CLEANUP ejecutado: bloqueo temporal de inventario liberado.' ).
 ENDTRY.
 
 " Caso 3: Excepción estándar del kernel ABAP (división por cero)
 TRY.
     DATA(lv_media) = 1000 / 0.
-    out->write( lv_media ).
+    cl_demo_output=>write( lv_media ).
   CATCH cx_sy_zerodivide INTO DATA(lx_zero).
-    out->write( |Caso 3 capturado (CX_SY_ZERODIVIDE): { lx_zero->get_text( ) }| ).
+    cl_demo_output=>write( |Caso 3 capturado (CX_SY_ZERODIVIDE): { lx_zero->get_text( ) }| ).
 ENDTRY.
+cl_demo_output=>display( ).
 `,
     },
     {
@@ -2986,14 +3045,15 @@ ENDTRY.
 
 CLASS zcl_ago_c3_tdd_unit DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
+    INTERFACES if_oo_adt_classrun.
     METHODS es_codigo_valido
       IMPORTING iv_codigo       TYPE string
       RETURNING VALUE(rv_valid) TYPE abap_bool.
 
     METHODS calcular_envio
-      IMPORTING iv_peso_kg      TYPE p
-                iv_importe      TYPE p
-      RETURNING VALUE(rv_coste) TYPE p.
+      IMPORTING iv_peso_kg      TYPE decfloat34
+                iv_importe      TYPE decfloat34
+      RETURNING VALUE(rv_coste) TYPE decfloat34.
 ENDCLASS.
 
 CLASS zcl_ago_c3_tdd_unit IMPLEMENTATION.
@@ -3013,6 +3073,13 @@ CLASS zcl_ago_c3_tdd_unit IMPLEMENTATION.
       RETURN.
     ENDIF.
     rv_coste = round( val = 9 + ( iv_peso_kg * 2 ) dec = 2 ).
+  ENDMETHOD.
+
+  METHOD if_oo_adt_classrun~main.
+    out->write( '=== CURSO 3 · LECCIÓN 04: ABAP UNIT (TDD) ===' ).
+    out->write( |Envío 5 kg / 450 EUR  -> { me->calcular_envio( iv_peso_kg = 5 iv_importe = 450 ) } EUR| ).
+    out->write( |Envío 12 kg / 2500 EUR -> { me->calcular_envio( iv_peso_kg = 12 iv_importe = 2500 ) } EUR (gratis)| ).
+    out->write( 'Pulsa el botón "test" para ejecutar los 4 casos ABAP Unit.' ).
   ENDMETHOD.
 ENDCLASS.
 
@@ -3060,12 +3127,6 @@ CLASS ltc_ago_tdd_suite IMPLEMENTATION.
     ).
   ENDMETHOD.
 ENDCLASS.
-
-DATA(lo_demo) = NEW zcl_ago_c3_tdd_unit( ).
-out->write( '=== CURSO 3 · LECCIÓN 04: ABAP UNIT (TDD) ===' ).
-out->write( |Envío 5 kg / 450 EUR  -> { lo_demo->calcular_envio( iv_peso_kg = 5 iv_importe = 450 ) } EUR| ).
-out->write( |Envío 12 kg / 2500 EUR -> { lo_demo->calcular_envio( iv_peso_kg = 12 iv_importe = 2500 ) } EUR (gratis)| ).
-out->write( 'Pulsa el botón "test" para ejecutar los 4 casos ABAP Unit.' ).
 `,
     },
     // =========================================================================
@@ -3096,7 +3157,7 @@ REPORT z_ago_c4_01_expresiones_740.
 TYPES: BEGIN OF ty_venta,
          region  TYPE string,
          cliente TYPE string,
-         importe TYPE p,
+         importe TYPE p LENGTH 13 DECIMALS 2,
          estado  TYPE string,
        END OF ty_venta.
 
@@ -3110,30 +3171,30 @@ DATA(lt_ventas) = VALUE tt_ventas(
   ( region = 'EMEA' cliente = 'Nordic Grid'  importe = 4100 estado = 'CERRADA' )
 ).
 
-out->write( '=== CURSO 4 · LECCIÓN 01: ABAP 7.40+ FUNCIONAL ===' ).
+cl_demo_output=>write( '=== CURSO 4 · LECCIÓN 01: ABAP 7.40+ FUNCIONAL ===' ).
 
 " 1. Proyección funcional con VALUE + FOR ... WHERE (solo ventas CERRADA)
 DATA(lt_validas) = VALUE tt_ventas(
   FOR ls_v IN lt_ventas WHERE ( estado = 'CERRADA' )
   ( ls_v )
 ).
-out->write( |Ventas válidas (FOR ... WHERE): { lines( lt_validas ) } de { lines( lt_ventas ) }| ).
+cl_demo_output=>write( |Ventas válidas (FOR ... WHERE): { lines( lt_validas ) } de { lines( lt_ventas ) }| ).
 
 " 2. Agregación funcional con REDUCE (sin variables acumuladoras mutables)
-DATA(lv_facturacion) = REDUCE p(
+DATA(lv_facturacion) = REDUCE decfloat34(
   INIT suma = 0
   FOR ls_ok IN lt_validas
   NEXT suma = suma + ls_ok-importe
 ).
-DATA(lv_max_venta) = REDUCE p(
+DATA(lv_max_venta) = REDUCE decfloat34(
   INIT maxv = 0
   FOR ls_ok IN lt_validas
   NEXT maxv = nmax( val1 = maxv val2 = ls_ok-importe )
 ).
-out->write( |REDUCE Facturación total: { lv_facturacion DECIMALS = 2 } EUR · Venta máxima: { lv_max_venta DECIMALS = 2 } EUR| ).
+cl_demo_output=>write( |REDUCE Facturación total: { lv_facturacion DECIMALS = 2 } EUR · Venta máxima: { lv_max_venta DECIMALS = 2 } EUR| ).
 
 " 3. Agrupación analítica por región con LOOP AT ... GROUP BY
-out->write( 'Desglose analítico por región (LOOP AT ... GROUP BY):' ).
+cl_demo_output=>write( 'Desglose analítico por región (LOOP AT ... GROUP BY):' ).
 LOOP AT lt_validas INTO DATA(ls_row)
   GROUP BY ( region = ls_row-region ) INTO DATA(ls_grupo).
 
@@ -3144,8 +3205,9 @@ LOOP AT lt_validas INTO DATA(ls_row)
     lv_num_ops += 1.
   ENDLOOP.
 
-  out->write( |  Región { ls_grupo-region }: { lv_num_ops } operaciones · Subtotal { lv_sub_region DECIMALS = 2 } EUR| ).
+  cl_demo_output=>write( |  Región { ls_grupo-region }: { lv_num_ops } operaciones · Subtotal { lv_sub_region DECIMALS = 2 } EUR| ).
 ENDLOOP.
+cl_demo_output=>display( ).
 `,
     },
     {
@@ -3171,7 +3233,7 @@ REPORT z_ago_c4_02_open_cds_odata.
 *     OData v4 generado sobre estas vistas.
 *----------------------------------------------------------------------*
 
-out->write( '=== CURSO 4 · LECCIÓN 02: OPEN CDS VIEWS Y ODATA V4 ===' ).
+cl_demo_output=>write( '=== CURSO 4 · LECCIÓN 02: OPEN CDS VIEWS Y ODATA V4 ===' ).
 
 " 1. Consumir la vista analítica agregada por país (JOIN + GROUP BY en CDS)
 SELECT country, total_orders, total_units, total_revenue
@@ -3179,9 +3241,9 @@ SELECT country, total_orders, total_units, total_revenue
   ORDER BY total_revenue DESCENDING
   INTO TABLE @DATA(lt_paises).
 
-out->write( |1) Open CDS ZLAB_C_SALES_BY_COUNTRY -> { lines( lt_paises ) } países activos:| ).
+cl_demo_output=>write( |1) Open CDS ZLAB_C_SALES_BY_COUNTRY -> { lines( lt_paises ) } países activos:| ).
 LOOP AT lt_paises INTO DATA(ls_pais).
-  out->write( |   { ls_pais-country } · Pedidos: { ls_pais-total_orders } · Uds: { ls_pais-total_units } · Ingresos: { ls_pais-total_revenue DECIMALS = 2 } EUR| ).
+  cl_demo_output=>write( |   { ls_pais-country } · Pedidos: { ls_pais-total_orders } · Uds: { ls_pais-total_units } · Ingresos: { ls_pais-total_revenue DECIMALS = 2 } EUR| ).
 ENDLOOP.
 
 " 2. Consumir la vista compuesta con columnas calculadas (status_text, unit_avg)
@@ -3191,18 +3253,19 @@ SELECT order_id, company_name, country, customer_tier, net_amount, status_text, 
   ORDER BY net_amount DESCENDING
   INTO TABLE @DATA(lt_enterprise).
 
-out->write( |2) Open CDS ZLAB_I_ORDER_OVERVIEW (Tier ENTERPRISE): { lines( lt_enterprise ) } pedidos:| ).
+cl_demo_output=>write( |2) Open CDS ZLAB_I_ORDER_OVERVIEW (Tier ENTERPRISE): { lines( lt_enterprise ) } pedidos:| ).
 LOOP AT lt_enterprise INTO DATA(ls_ent).
-  out->write( |   { ls_ent-order_id } · { ls_ent-company_name } ({ ls_ent-country }) · { ls_ent-status_text } · Medio/ud: { ls_ent-unit_avg DECIMALS = 2 } EUR| ).
+  cl_demo_output=>write( |   { ls_ent-order_id } · { ls_ent-company_name } ({ ls_ent-country }) · { ls_ent-status_text } · Medio/ud: { ls_ent-unit_avg DECIMALS = 2 } EUR| ).
 ENDLOOP.
 
 " 3. Proyección resumida estilo OASIS OData v4
-DATA(lv_ent_total) = REDUCE p(
+DATA(lv_ent_total) = REDUCE decfloat34(
   INIT s = 0
   FOR ls_e IN lt_enterprise
   NEXT s = s + ls_e-net_amount
 ).
-out->write( |3) Payload OData v4 -> "@odata.count": { lines( lt_enterprise ) }, "enterpriseRevenueEur": { lv_ent_total DECIMALS = 2 }| ).
+cl_demo_output=>write( |3) Payload OData v4 -> "@odata.count": { lines( lt_enterprise ) }, "enterpriseRevenueEur": { lv_ent_total DECIMALS = 2 }| ).
+cl_demo_output=>display( ).
 `,
     },
     {
@@ -3241,9 +3304,9 @@ CLASS zcl_ago_c4_cloud_proyecto DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING VALUE(rv_riesgo) TYPE string.
 
     METHODS calcular_margen_objetivo
-      IMPORTING iv_valor_inventario TYPE p
+      IMPORTING iv_valor_inventario TYPE decfloat34
                 iv_categoria        TYPE string
-      RETURNING VALUE(rv_margen)    TYPE p.
+      RETURNING VALUE(rv_margen)    TYPE decfloat34.
 ENDCLASS.
 
 CLASS zcl_ago_c4_cloud_proyecto IMPLEMENTATION.
@@ -3262,7 +3325,7 @@ CLASS zcl_ago_c4_cloud_proyecto IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD calcular_margen_objetivo.
-    DATA(lv_pct) = SWITCH p( iv_categoria
+    DATA(lv_pct) = SWITCH decfloat34( iv_categoria
       WHEN 'HARDWARE'  THEN 22
       WHEN 'IOT'       THEN 30
       WHEN 'SERVICIOS' THEN 45
@@ -3293,14 +3356,14 @@ CLASS zcl_ago_c4_cloud_proyecto IMPLEMENTATION.
       out->write( |  { ls_art-sku } ({ ls_art-category }) · Valor: { ls_art-inventory_value } EUR · Margen est.: { lv_margen DECIMALS = 2 } EUR · Riesgo: { lv_riesgo }| ).
     ENDLOOP.
 
-    DATA(lv_valor_total) = REDUCE p(
+    DATA(lv_valor_total) = REDUCE decfloat34(
       INIT total = 0
       FOR ls_c IN lt_catalogo
       NEXT total = total + ls_c-inventory_value
     ).
 
     out->write( |Valor total inventario: { lv_valor_total DECIMALS = 2 } EUR · Margen proyectado: { lv_margen_total DECIMALS = 2 } EUR| ).
-    out->write( '¡Enhorabuena! Has completado el itinerario ZLAB_AGORA (Cursos 1 a 4).' ).
+    out->write( '¡Enhorabuena! Siguiente paso: Curso 4 · L04 (Puente a SAP Real y Eclipse ADT).' ).
   ENDMETHOD.
 ENDCLASS.
 
@@ -3342,6 +3405,119 @@ CLASS ltc_ago_proyecto_final IMPLEMENTATION.
 ENDCLASS.
 `,
     },
+    {
+        id: 'ago-c4-04-puente-sap-real',
+        name: 'zcl_ago_c4_puente_sap_real.abap',
+        title: 'Curso 4 · L04: Puente a SAP Real y Eclipse ADT (Qué cambia mañana)',
+        category: 'CDS y Clases',
+        packageName: 'ZLAB_AGORA',
+        objectType: 'CLAS',
+        description: 'Guía práctica de salto a un sistema SAP real: FOR ALL ENTRIES seguro (IS NOT INITIAL), precisión TYPE p LENGTH/DECIMALS, Eclipse ADT, MANDT/ALPHA, tablas HASHED/SORTED, RAP real y Clean Core.',
+        code: `* @openabap-package: ZLAB_AGORA
+* @openabap-type: CLAS
+* @openabap-title: Curso 4 · L04: Puente a SAP Real y Eclipse ADT (Qué cambia mañana)
+*----------------------------------------------------------------------*
+* ACADEMIA ZLAB_AGORA — CURSO 4 · LECCIÓN 04 (PUENTE A SAP REAL)
+* Objeto Global CLAS: ZCL_AGO_C4_PUENTE_SAP_REAL
+*
+* OpenABAP Lab es tu pista de entrenamiento de kilómetro cero, NO un
+* sistema SAP real. Esta clase resume en código ejecutable los hábitos
+* críticos que evitarán dumps y errores el primer día en un SAP real:
+*   1) FOR ALL ENTRIES IN siempre protegido con IF lt_tab IS NOT INITIAL.
+*   2) Importes con TYPE p LENGTH 13 DECIMALS 2 o TYPE decfloat34 (nunca
+*      TYPE p a pelo, que en SAP real trunca a 0 decimales).
+*   3) Separación real: IF_OO_ADT_CLASSRUN (out->write) en ABAP Cloud vs
+*      cl_demo_output / WRITE en REPORTs clásicos.
+*   4) Qué te encontrarás al abrir Eclipse ADT y S/4HANA en empresa.
+*----------------------------------------------------------------------*
+
+CLASS zcl_ago_c4_puente_sap_real DEFINITION PUBLIC FINAL CREATE PUBLIC.
+  PUBLIC SECTION.
+    INTERFACES if_oo_adt_classrun.
+
+    TYPES ty_importe TYPE p LENGTH 13 DECIMALS 2.
+
+    METHODS buscar_pedidos_por_tier
+      IMPORTING iv_tier         TYPE string
+      RETURNING VALUE(rv_total) TYPE decfloat34.
+ENDCLASS.
+
+CLASS zcl_ago_c4_puente_sap_real IMPLEMENTATION.
+  METHOD buscar_pedidos_por_tier.
+    SELECT customer_id
+      FROM zlab_customers
+      WHERE tier = @iv_tier
+      INTO TABLE @DATA(lt_clientes).
+
+    " REGLA DE ORO EN SAP REAL:
+    " Si lt_clientes está vacía y ejecutas FOR ALL ENTRIES sin este IF,
+    " SAP ignora el WHERE y lee TODA la tabla zlab_orders en producción.
+    IF lt_clientes IS NOT INITIAL.
+      SELECT order_id, customer_id, net_amount
+        FROM zlab_orders
+        FOR ALL ENTRIES IN @lt_clientes
+        WHERE customer_id = @lt_clientes-customer_id
+        INTO TABLE @DATA(lt_pedidos).
+
+      rv_total = REDUCE decfloat34(
+        INIT s = 0
+        FOR ls_p IN lt_pedidos
+        NEXT s = s + ls_p-net_amount
+      ).
+    ELSE.
+      rv_total = 0.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD if_oo_adt_classrun~main.
+    out->write( '=== CURSO 4 · L04: PUENTE A SAP REAL Y ECLIPSE ADT ===' ).
+
+    DATA(lv_ent)   = me->buscar_pedidos_por_tier( iv_tier = 'ENTERPRISE' ).
+    DATA(lv_vacio) = me->buscar_pedidos_por_tier( iv_tier = 'INEXISTENTE' ).
+
+    out->write( |1) FOR ALL ENTRIES protegido -> ENTERPRISE: { lv_ent DECIMALS = 2 } EUR · INEXISTENTE: { lv_vacio DECIMALS = 2 } EUR| ).
+
+    DATA lv_precio_seguro TYPE p LENGTH 13 DECIMALS 2 VALUE 125.
+    DATA(lv_con_iva) = round( val = lv_precio_seguro * 121 / 100 dec = 2 ).
+    out->write( |2) Precisión decimal explícita (TYPE p LENGTH 13 DECIMALS 2): { lv_precio_seguro } -> con IVA { lv_con_iva DECIMALS = 2 } EUR| ).
+
+    out->write( '--- CHECKLIST AL DAR EL SALTO A TU PRIMER PROYECTO SAP REAL ---' ).
+    out->write( '  [ADT]  Aprende Eclipse ADT: Ctrl+Shift+A (abrir objeto), Ctrl+1 (quick-fix), Ctrl+Shift+G (where-used).' ).
+    out->write( '  [DDIC] En SAP real los tipos son estrictos: MANDT, ceros a la izquierda (ALPHA), fechas DATS y DECIMALS.' ).
+    out->write( '  [ITAB] Usa HASHED/SORTED TABLE con claves reales (evita bucles O(N^2) y BINARY SEARCH sin SORT).' ).
+    out->write( '  [RAP]  Aquí BDEF/EML es simulación guiada; en S/4HANA escribirás Behavior Pools (zbp_*), drafts y projections.' ).
+    out->write( '  [CORE] Clean Core real = usar Released APIs (SAP Business Accelerator Hub), no solo evitar WRITE/PERFORM.' ).
+    out->write( '  [OPS]  Domina ST22 (dumps), ST05 real (plan HANA), SM37 (jobs), SM12 (bloqueos) y leer código legacy.' ).
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltc_puente_sap_real DEFINITION FOR TESTING.
+  PRIVATE SECTION.
+    METHODS test_tier_existente   FOR TESTING.
+    METHODS test_tier_inexistente FOR TESTING.
+ENDCLASS.
+
+CLASS ltc_puente_sap_real IMPLEMENTATION.
+  METHOD test_tier_existente.
+    DATA(lo_cut) = NEW zcl_ago_c4_puente_sap_real( ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_cut->buscar_pedidos_por_tier( iv_tier = 'ENTERPRISE' )
+      exp = 8280
+      msg = 'Clientes ENTERPRISE deben sumar 8280 EUR (ORD-1001 + ORD-1003 + ORD-1004)'
+    ).
+  ENDMETHOD.
+
+  METHOD test_tier_inexistente.
+    DATA(lo_cut) = NEW zcl_ago_c4_puente_sap_real( ).
+    cl_abap_unit_assert=>assert_equals(
+      act = lo_cut->buscar_pedidos_por_tier( iv_tier = 'NO_EXISTE' )
+      exp = 0
+      msg = 'Con tabla driver vacía protegida por IS NOT INITIAL debe devolver 0 y no leer toda la tabla'
+    ).
+  ENDMETHOD.
+ENDCLASS.
+`,
+    },
 ];
 
   },
@@ -3378,10 +3554,11 @@ DATA(lv_nivel) = COND string(
 
 DATA(lv_saludo) = |Hola, { lv_usuario }! Bienvenido a { to_upper( lv_modulo ) }.|.
 
-out->write( lv_saludo ).
-out->write( |Nivel evaluado: { lv_nivel } (puntaje = { lv_puntaje })| ).
-out->write( |Longitud del mensaje: { strlen( lv_saludo ) } caracteres| ).
-out->write( |Fecha de sesión sintética: { sy-datum } / Usuario: { sy-uname }| ).
+cl_demo_output=>write( lv_saludo ).
+cl_demo_output=>write( |Nivel evaluado: { lv_nivel } (puntaje = { lv_puntaje })| ).
+cl_demo_output=>write( |Longitud del mensaje: { strlen( lv_saludo ) } caracteres| ).
+cl_demo_output=>write( |Fecha de sesión sintética: { sy-datum } / Usuario: { sy-uname }| ).
+cl_demo_output=>display( ).
 `,
     },
     {
@@ -3392,26 +3569,29 @@ out->write( |Fecha de sesión sintética: { sy-datum } / Usuario: { sy-uname }| 
         packageName: 'ZLAB_CORE',
         objectType: 'CLAS',
         description: 'Implementación orientada a objetos con herencia, interfaz y pruebas unitarias con cl_abap_unit_assert.',
-        code: `REPORT zcl_calculadora_test.
-*----------------------------------------------------------------------*
+        code: `*----------------------------------------------------------------------*
 * Ejemplo 02: Clases, interfaces, herencia y ABAP Unit (FOR TESTING)
 *----------------------------------------------------------------------*
 
 INTERFACE zif_estrategia_precio.
   METHODS calcular_total
-    IMPORTING iv_subtotal TYPE p
-    RETURNING VALUE(rv_total) TYPE p.
+    IMPORTING iv_subtotal TYPE decfloat34
+    RETURNING VALUE(rv_total) TYPE decfloat34.
 ENDINTERFACE.
 
 CLASS zcl_precio_base DEFINITION.
   PUBLIC SECTION.
     INTERFACES zif_estrategia_precio.
-    METHODS constructor IMPORTING iv_tasa_iva TYPE p DEFAULT 21.
-    METHODS calcular_total
-      IMPORTING iv_subtotal TYPE p
-      RETURNING VALUE(rv_total) TYPE p.
+    INTERFACES if_oo_adt_classrun.
+    ALIASES calcular_total FOR zif_estrategia_precio~calcular_total.
+    METHODS constructor IMPORTING iv_tasa_iva TYPE decfloat34 DEFAULT 21.
   PROTECTED SECTION.
-    DATA mv_tasa_iva TYPE p.
+    DATA mv_tasa_iva TYPE p LENGTH 5 DECIMALS 2.
+ENDCLASS.
+
+CLASS zcl_precio_enterprise DEFINITION INHERITING FROM zcl_precio_base.
+  PUBLIC SECTION.
+    METHODS zif_estrategia_precio~calcular_total REDEFINITION.
 ENDCLASS.
 
 CLASS zcl_precio_base IMPLEMENTATION.
@@ -3419,22 +3599,24 @@ CLASS zcl_precio_base IMPLEMENTATION.
     me->mv_tasa_iva = iv_tasa_iva.
   ENDMETHOD.
 
-  METHOD calcular_total.
+  METHOD zif_estrategia_precio~calcular_total.
     DATA(lv_impuesto) = iv_subtotal * me->mv_tasa_iva / 100.
     rv_total = round( val = iv_subtotal + lv_impuesto dec = 2 ).
   ENDMETHOD.
-ENDCLASS.
 
-CLASS zcl_precio_enterprise DEFINITION INHERITING FROM zcl_precio_base.
-  PUBLIC SECTION.
-    METHODS calcular_total REDEFINITION.
+  METHOD if_oo_adt_classrun~main.
+    DATA(lo_std) = NEW zcl_precio_base( iv_tasa_iva = 21 ).
+    DATA(lo_ent) = NEW zcl_precio_enterprise( iv_tasa_iva = 21 ).
+    out->write( |Tarifa estándar (1000 EUR): { lo_std->calcular_total( iv_subtotal = 1000 ) } EUR| ).
+    out->write( |Tarifa enterprise (1000 EUR): { lo_ent->calcular_total( iv_subtotal = 1000 ) } EUR| ).
+  ENDMETHOD.
 ENDCLASS.
 
 CLASS zcl_precio_enterprise IMPLEMENTATION.
-  METHOD calcular_total.
+  METHOD zif_estrategia_precio~calcular_total.
     DATA(lv_descuento) = iv_subtotal * 10 / 100.
     DATA(lv_neto) = iv_subtotal - lv_descuento.
-    rv_total = super->calcular_total( iv_subtotal = lv_neto ).
+    rv_total = super->zif_estrategia_precio~calcular_total( iv_subtotal = lv_neto ).
   ENDMETHOD.
 ENDCLASS.
 
@@ -3473,13 +3655,6 @@ CLASS ltc_precio_unit IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = lv_res exp = 0 ).
   ENDMETHOD.
 ENDCLASS.
-
-*--- Ejecución de demostración ---*
-DATA(lo_std) = NEW zcl_precio_base( iv_tasa_iva = 21 ).
-DATA(lo_ent) = NEW zcl_precio_enterprise( iv_tasa_iva = 21 ).
-
-out->write( |Tarifa estándar (1000 EUR): { lo_std->calcular_total( iv_subtotal = 1000 ) } EUR| ).
-out->write( |Tarifa enterprise (1000 EUR): { lo_ent->calcular_total( iv_subtotal = 1000 ) } EUR| ).
 `,
     },
     {
@@ -3497,15 +3672,15 @@ out->write( |Tarifa enterprise (1000 EUR): { lo_ent->calcular_total( iv_subtotal
 
 CLASS zcx_limite_credito DEFINITION INHERITING FROM cx_static_check.
   PUBLIC SECTION.
-    DATA mv_disponible TYPE p.
-    DATA mv_solicitado TYPE p.
+    DATA mv_disponible TYPE p LENGTH 13 DECIMALS 2.
+    DATA mv_solicitado TYPE p LENGTH 13 DECIMALS 2.
 ENDCLASS.
 
 CLASS zcl_validador_credito DEFINITION.
   PUBLIC SECTION.
     CLASS-METHODS validar
-      IMPORTING iv_disponible TYPE p
-                iv_solicitado TYPE p
+      IMPORTING iv_disponible TYPE decfloat34
+                iv_solicitado TYPE decfloat34
       RETURNING VALUE(rv_aprobado) TYPE abap_bool.
 ENDCLASS.
 
@@ -3531,28 +3706,29 @@ ENDCLASS.
 TRY.
     DATA(lv_ok) = zcl_validador_credito=>validar( iv_disponible = 15000 iv_solicitado = 4500 ).
     IF lv_ok = abap_true.
-      out->write( 'Caso 1: Solicitud de 4500 EUR aprobada correctamente.' ).
+      cl_demo_output=>write( 'Caso 1: Solicitud de 4500 EUR aprobada correctamente.' ).
     ENDIF.
   CATCH zcx_limite_credito INTO DATA(lx_err1).
-    out->write( |Error inesperado: { lx_err1->get_text( ) }| ).
+    cl_demo_output=>write( |Error inesperado: { lx_err1->get_text( ) }| ).
 ENDTRY.
 
 *--- Caso 2: Excepción controlada con CLEANUP ---*
 TRY.
     zcl_validador_credito=>validar( iv_disponible = 5000 iv_solicitado = 12000 ).
   CATCH zcx_limite_credito INTO DATA(lx_err2).
-    out->write( |Caso 2 capturado (ZCX_LIMITE_CREDITO): { lx_err2->get_text( ) }| ).
+    cl_demo_output=>write( |Caso 2 capturado (ZCX_LIMITE_CREDITO): { lx_err2->get_text( ) }| ).
   CLEANUP.
-    out->write( 'CLEANUP: Recursos temporales de validación liberados.' ).
+    cl_demo_output=>write( 'CLEANUP: Recursos temporales de validación liberados.' ).
 ENDTRY.
 
 *--- Caso 3: División entre cero estándar ---*
 TRY.
     DATA(lv_ratio) = 100 / 0.
-    out->write( lv_ratio ).
+    cl_demo_output=>write( lv_ratio ).
   CATCH cx_sy_zerodivide INTO DATA(lx_div).
-    out->write( |Caso 3 capturado (CX_SY_ZERODIVIDE): { lx_div->get_text( ) }| ).
+    cl_demo_output=>write( |Caso 3 capturado (CX_SY_ZERODIVIDE): { lx_div->get_text( ) }| ).
 ENDTRY.
+cl_demo_output=>display( ).
 `,
     },
     {
@@ -3569,10 +3745,10 @@ ENDTRY.
 *----------------------------------------------------------------------*
 
 TYPES: BEGIN OF ty_linea_pedido,
-         sku      TYPE string,
+         sku       TYPE string,
          categoria TYPE string,
-         cantidad TYPE i,
-         precio   TYPE p,
+         cantidad  TYPE i,
+         precio    TYPE p LENGTH 13 DECIMALS 2,
        END OF ty_linea_pedido.
 
 TYPES tt_lineas TYPE STANDARD TABLE OF ty_linea_pedido WITH EMPTY KEY.
@@ -3590,21 +3766,22 @@ DELETE lt_lineas WHERE cantidad = 0.
 * Ordenar por precio unitario descendente
 SORT lt_lineas BY precio DESCENDING.
 
-out->write( |Líneas válidas tras depuración: { lines( lt_lineas ) }| ).
+cl_demo_output=>write( |Líneas válidas tras depuración: { lines( lt_lineas ) }| ).
 
 DATA(lv_total_hw) = 0.
 LOOP AT lt_lineas INTO DATA(ls_linea) WHERE categoria = 'HARDWARE'.
   DATA(lv_subtotal) = ls_linea-cantidad * ls_linea-precio.
   lv_total_hw += lv_subtotal.
-  out->write( |[{ sy-tabix }] { ls_linea-sku } \\| Cant: { ls_linea-cantidad } \\| Subtotal: { lv_subtotal } EUR| ).
+  cl_demo_output=>write( |[{ sy-tabix }] { ls_linea-sku } \\| Cant: { ls_linea-cantidad } \\| Subtotal: { lv_subtotal } EUR| ).
 ENDLOOP.
 
-out->write( |Total categoría HARDWARE: { lv_total_hw } EUR| ).
+cl_demo_output=>write( |Total categoría HARDWARE: { lv_total_hw } EUR| ).
 
 READ TABLE lt_lineas INTO DATA(ls_iot) WITH KEY categoria = 'IOT'.
 IF sy-subrc = 0.
-  out->write( |Producto IOT encontrado: { ls_iot-sku } ({ ls_iot-precio } EUR)| ).
+  cl_demo_output=>write( |Producto IOT encontrado: { ls_iot-sku } ({ ls_iot-precio } EUR)| ).
 ENDIF.
+cl_demo_output=>display( ).
 `,
     },
     {
@@ -3629,14 +3806,14 @@ SELECT order_id, customer_id, net_amount, status
   ORDER BY net_amount DESCENDING
   INTO TABLE @DATA(lt_aprobados).
 
-out->write( |Pedidos APPROVED encontrados: { sy-dbcnt } (sy-subrc = { sy-subrc })| ).
+cl_demo_output=>write( |Pedidos APPROVED encontrados: { sy-dbcnt } (sy-subrc = { sy-subrc })| ).
 
 DATA(lv_suma) = 0.
 LOOP AT lt_aprobados INTO DATA(ls_ord).
   lv_suma += ls_ord-net_amount.
-  out->write( |  -> { ls_ord-order_id } \\| Cliente { ls_ord-customer_id } \\| { ls_ord-net_amount } EUR| ).
+  cl_demo_output=>write( |  -> { ls_ord-order_id } \\| Cliente { ls_ord-customer_id } \\| { ls_ord-net_amount } EUR| ).
 ENDLOOP.
-out->write( |Facturación sintética aprobada: { lv_suma } EUR| ).
+cl_demo_output=>write( |Facturación sintética aprobada: { lv_suma } EUR| ).
 
 * 2. Inserción de un nuevo pedido sintético y actualización de estado
 DATA(ls_nuevo) = VALUE #(
@@ -3659,8 +3836,9 @@ SELECT SINGLE order_id, status, net_amount
   INTO @DATA(ls_verificado).
 
 IF sy-subrc = 0.
-  out->write( |Verificación post-UPDATE: { ls_verificado-order_id } => { ls_verificado-status } ({ ls_verificado-net_amount } EUR)| ).
+  cl_demo_output=>write( |Verificación post-UPDATE: { ls_verificado-order_id } => { ls_verificado-status } ({ ls_verificado-net_amount } EUR)| ).
 ENDIF.
+cl_demo_output=>display( ).
 `,
     },
     {
@@ -3681,7 +3859,7 @@ ENDIF.
 CLASS zcl_odata_order_service DEFINITION.
   PUBLIC SECTION.
     METHODS get_high_value_summary
-      IMPORTING iv_min_amount TYPE p
+      IMPORTING iv_min_amount TYPE decfloat34
       RETURNING VALUE(rv_json) TYPE string.
 ENDCLASS.
 
@@ -3707,8 +3885,9 @@ ENDCLASS.
 DATA(lo_svc) = NEW zcl_odata_order_service( ).
 DATA(lv_payload) = lo_svc->get_high_value_summary( iv_min_amount = 2000 ).
 
-out->write( 'Endpoint Open Standard: GET odata/v4/Orders?$filter=net_amount ge 2000' ).
-out->write( |Resumen OData v4 proyectado: { lv_payload }| ).
+cl_demo_output=>write( 'Endpoint Open Standard: GET odata/v4/Orders?$filter=net_amount ge 2000' ).
+cl_demo_output=>write( |Resumen OData v4 proyectado: { lv_payload }| ).
+cl_demo_output=>display( ).
 `,
     },
     {
@@ -3726,12 +3905,13 @@ out->write( |Resumen OData v4 proyectado: { lv_payload }| ).
 *----------------------------------------------------------------------*
 CLASS zcl_order_service DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
+    INTERFACES if_oo_adt_classrun.
     METHODS get_top_country_revenue
       RETURNING VALUE(rv_summary) TYPE string.
     METHODS calculate_net_after_tier
-      IMPORTING iv_amount TYPE p
+      IMPORTING iv_amount TYPE decfloat34
                 iv_tier   TYPE string
-      RETURNING VALUE(rv_final) TYPE p.
+      RETURNING VALUE(rv_final) TYPE decfloat34.
 ENDCLASS.
 
 CLASS zcl_order_service IMPLEMENTATION.
@@ -3751,12 +3931,17 @@ CLASS zcl_order_service IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD calculate_net_after_tier.
-    DATA(lv_factor) = SWITCH p( iv_tier
+    DATA(lv_factor) = SWITCH decfloat34( iv_tier
       WHEN 'ENTERPRISE' THEN 0.90
       WHEN 'STANDARD'   THEN 0.95
       ELSE 1
     ).
     rv_final = iv_amount * lv_factor.
+  ENDMETHOD.
+
+  METHOD if_oo_adt_classrun~main.
+    out->write( me->get_top_country_revenue( ) ).
+    out->write( |Simulación ENTERPRISE sobre 5000 EUR: { me->calculate_net_after_tier( iv_amount = 5000 iv_tier = 'ENTERPRISE' ) DECIMALS = 2 } EUR| ).
   ENDMETHOD.
 ENDCLASS.
 
@@ -3782,10 +3967,6 @@ CLASS ltc_order_service IMPLEMENTATION.
     cl_abap_unit_assert=>assert_not_initial( act = lv_res msg = 'Resumen CDS no puede estar vacío' ).
   ENDMETHOD.
 ENDCLASS.
-
-DATA(lo_demo) = NEW zcl_order_service( ).
-out->write( lo_demo->get_top_country_revenue( ) ).
-out->write( |Simulación ENTERPRISE sobre 5000 EUR: { lo_demo->calculate_net_after_tier( iv_amount = 5000 iv_tier = 'ENTERPRISE' ) DECIMALS = 2 } EUR| ).
 `,
     },
     {
@@ -3810,7 +3991,7 @@ SELECT order_id, company_name, country, customer_tier, net_amount, status_text, 
   ORDER BY net_amount DESCENDING
   INTO TABLE @DATA(lt_overview).
 
-out->write( |Open CDS zlab_i_order_overview -> { lines( lt_overview ) } registros activos:| ).
+cl_demo_output=>write( |Open CDS zlab_i_order_overview -> { lines( lt_overview ) } registros activos:| ).
 
 * 2. Instanciar clase global ZCL_ORDER_SERVICE definida en el repositorio ZLAB_CORE
 DATA(lo_service) = NEW zcl_order_service( ).
@@ -3822,14 +4003,15 @@ LOOP AT lt_overview INTO DATA(ls_row).
     iv_tier   = ls_row-customer_tier
   ).
   lv_total_desc += lv_neto.
-  out->write( |  { ls_row-order_id } ({ ls_row-country }) \\| { ls_row-company_name } \\| { ls_row-status_text } \\| Neto tier: { lv_neto DECIMALS = 2 } EUR| ).
+  cl_demo_output=>write( |  { ls_row-order_id } ({ ls_row-country }) \\| { ls_row-company_name } \\| { ls_row-status_text } \\| Neto tier: { lv_neto DECIMALS = 2 } EUR| ).
 ENDLOOP.
 
 * 3. Punto de interrupción interactivo -> abre la pestaña "Depurador"
 BREAK-POINT.
 
-out->write( |Facturación neta ajustada por tier: { lv_total_desc DECIMALS = 2 } EUR| ).
-out->write( lo_service->get_top_country_revenue( ) ).
+cl_demo_output=>write( |Facturación neta ajustada por tier: { lv_total_desc DECIMALS = 2 } EUR| ).
+cl_demo_output=>write( lo_service->get_top_country_revenue( ) ).
+cl_demo_output=>display( ).
 `,
     },
     {
@@ -3852,7 +4034,7 @@ TABLES: zlab_orders.
 SELECTION-SCREEN BEGIN OF BLOCK b1 WITH FRAME TITLE 'Filtros de Pedidos Sintéticos (R/3 Clásico)'.
   SELECT-OPTIONS: s_cust FOR zlab_orders-customer_id DEFAULT 'CUST-001' TO 'CUST-004'.
   PARAMETERS: p_status TYPE string DEFAULT 'APPROVED',
-              p_minamt TYPE p DEFAULT 500 OBLIGATORY,
+              p_minamt TYPE p LENGTH 13 DECIMALS 2 DEFAULT 500 OBLIGATORY,
               p_alv    AS CHECKBOX DEFAULT 'X'.
 SELECTION-SCREEN END OF BLOCK b1.
 
@@ -3879,7 +4061,7 @@ TOP-OF-PAGE.
 
 START-OF-SELECTION.
   DATA lt_orders TYPE STANDARD TABLE OF zlab_orders.
-  DATA lv_total  TYPE p VALUE 0.
+  DATA lv_total  TYPE p LENGTH 13 DECIMALS 2 VALUE 0.
 
   SELECT order_id, customer_id, product_id, quantity, net_amount, currency, status
     FROM zlab_orders
@@ -3957,9 +4139,9 @@ START-OF-SELECTION.
 CLASS zcl_descuento_debug DEFINITION.
   PUBLIC SECTION.
     METHODS aplicar_descuento
-      IMPORTING iv_importe   TYPE p
-                iv_porcentaje TYPE p
-      RETURNING VALUE(rv_neto) TYPE p.
+      IMPORTING iv_importe    TYPE decfloat34
+                iv_porcentaje TYPE decfloat34
+      RETURNING VALUE(rv_neto) TYPE decfloat34.
 ENDCLASS.
 
 CLASS zcl_descuento_debug IMPLEMENTATION.
@@ -3969,8 +4151,8 @@ CLASS zcl_descuento_debug IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
-FORM calcular_acumulado USING iv_valor TYPE p CHANGING cv_total TYPE p.
-  DATA lv_incremento TYPE p.
+FORM calcular_acumulado USING iv_valor TYPE decfloat34 CHANGING cv_total TYPE decfloat34.
+  DATA lv_incremento TYPE p LENGTH 13 DECIMALS 2.
   lv_incremento = iv_valor.
   cv_total = cv_total + lv_incremento.
 ENDFORM.
@@ -3978,12 +4160,12 @@ ENDFORM.
 START-OF-SELECTION.
   TYPES: BEGIN OF ty_linea,
            codigo  TYPE string,
-           importe TYPE p,
-           neto    TYPE p,
+           importe TYPE p LENGTH 13 DECIMALS 2,
+           neto    TYPE p LENGTH 13 DECIMALS 2,
          END OF ty_linea.
 
   DATA lt_lineas TYPE STANDARD TABLE OF ty_linea.
-  DATA lv_acum   TYPE p VALUE 0.
+  DATA lv_acum   TYPE p LENGTH 13 DECIMALS 2 VALUE 0.
   DATA(lo_calc)  = NEW zcl_descuento_debug( ).
 
   APPEND VALUE ty_linea( codigo = 'POS-01' importe = 1000 ) TO lt_lineas.
@@ -4026,8 +4208,8 @@ CLASS zcl_cloud_classrun_demo DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     INTERFACES if_oo_adt_classrun.
     METHODS calcular_margen_vip
-      IMPORTING iv_neto        TYPE p
-      RETURNING VALUE(rv_vip)  TYPE p.
+      IMPORTING iv_neto        TYPE decfloat34
+      RETURNING VALUE(rv_vip)  TYPE decfloat34.
 ENDCLASS.
 
 CLASS zcl_cloud_classrun_demo IMPLEMENTATION.
@@ -4049,7 +4231,7 @@ CLASS zcl_cloud_classrun_demo IMPLEMENTATION.
     out->write( data = lt_approved name = 'Pedidos APPROVED (ABAP Cloud)' ).
 
     " 2. Cálculo funcional REDUCE sobre resultados
-    DATA(lv_total) = REDUCE p(
+    DATA(lv_total) = REDUCE decfloat34(
       INIT sum = 0
       FOR ls_ord IN lt_approved
       NEXT sum = sum + ls_ord-net_amount
@@ -4102,7 +4284,7 @@ FUNCTION z_lab_validar_credito.
 ENDFUNCTION.
 
 START-OF-SELECTION.
-  DATA lv_margen TYPE p.
+  DATA lv_margen TYPE p LENGTH 13 DECIMALS 2.
   DATA lv_estado TYPE string.
 
   " 1. Llamada válida a módulo de función Z_LAB_VALIDAR_CREDITO
@@ -4118,7 +4300,7 @@ START-OF-SELECTION.
       limite_excedido  = 2
       OTHERS           = 3.
 
-  out->write( |Caso 1 -> sy-subrc={ sy-subrc } · Estado={ lv_estado } · Margen={ lv_margen } EUR| ).
+  cl_demo_output=>write( |Caso 1 -> sy-subrc={ sy-subrc } · Estado={ lv_estado } · Margen={ lv_margen } EUR| ).
 
   " 2. Llamada con excepción clásica capturada vía sy-subrc = 2
   CALL FUNCTION 'Z_LAB_VALIDAR_CREDITO'
@@ -4133,7 +4315,7 @@ START-OF-SELECTION.
       limite_excedido  = 2
       OTHERS           = 3.
 
-  out->write( |Caso 2 (exceso límite) -> sy-subrc={ sy-subrc } (esperado = 2)| ).
+  cl_demo_output=>write( |Caso 2 (exceso límite) -> sy-subrc={ sy-subrc } (esperado = 2)| ).
 
   " 3. Prueba transaccional LUW: INSERT + ROLLBACK WORK revierte el cambio
   SELECT COUNT(*) FROM zlab_orders INTO @DATA(lv_antes).
@@ -4152,7 +4334,8 @@ START-OF-SELECTION.
   ROLLBACK WORK.
   SELECT COUNT(*) FROM zlab_orders INTO @DATA(lv_despues).
 
-  out->write( |LUW sintética -> Antes: { lv_antes } · Tras INSERT: { lv_durante } · Tras ROLLBACK WORK: { lv_despues }| ).
+  cl_demo_output=>write( |LUW sintética -> Antes: { lv_antes } · Tras INSERT: { lv_durante } · Tras ROLLBACK WORK: { lv_despues }| ).
+  cl_demo_output=>display( ).
   MESSAGE 'Validación de CALL FUNCTION y ROLLBACK WORK completada con éxito.' TYPE 'S'.
 `,
     },
@@ -4172,7 +4355,7 @@ START-OF-SELECTION.
 * =========================================================================
 
 FORM log_banner USING iv_title TYPE string.
-  out->write( |--- { iv_title } ---| ).
+  cl_demo_output=>write( |--- { iv_title } ---| ).
 ENDFORM.
 
 PERFORM log_banner USING '1. AUTORIZACIONES SIMULADAS (AUTHORITY-CHECK / SU53)'.
@@ -4183,20 +4366,20 @@ AUTHORITY-CHECK OBJECT 'ZLAB_ORD'
 DATA(lv_subrc_create) = sy-subrc.
 
 IF lv_subrc_create = 0.
-  out->write( 'Crear pedido en ES (ACTVT=01): AUTORIZADO (sy-subrc = 0)' ).
+  cl_demo_output=>write( 'Crear pedido en ES (ACTVT=01): AUTORIZADO (sy-subrc = 0)' ).
 ELSE.
   MESSAGE ID 'ZLAB_MSG' TYPE 'W' NUMBER '002' WITH 'ZLAB_ORD' '01' 'ES' INTO DATA(lv_auth_warn).
-  out->write( |Crear pedido en ES: DENEGADO (sy-subrc = { lv_subrc_create }) -> { lv_auth_warn }| ).
+  cl_demo_output=>write( |Crear pedido en ES: DENEGADO (sy-subrc = { lv_subrc_create }) -> { lv_auth_warn }| ).
 ENDIF.
 
 AUTHORITY-CHECK OBJECT 'ZLAB_ORD'
   ID 'ACTVT' FIELD '06'
   ID 'COUNTRY' FIELD 'DE'.
-out->write( |Borrar pedido en DE (ACTVT=06): sy-subrc = { sy-subrc } (consulta pestaña Traza ST05/SAT/SU53)| ).
+cl_demo_output=>write( |Borrar pedido en DE (ACTVT=06): sy-subrc = { sy-subrc } (consulta pestaña Traza ST05/SAT/SU53)| ).
 
 PERFORM log_banner USING '2. CLASE DE MENSAJES SE91 (ZLAB_MSG)'.
 MESSAGE ID 'ZLAB_MSG' TYPE 'S' NUMBER '001' WITH 'ORD-EML-01' '1450' 'EUR' INTO DATA(lv_msg_txt).
-out->write( |Plantilla SE91 resuelta: { lv_msg_txt }| ).
+cl_demo_output=>write( |Plantilla SE91 resuelta: { lv_msg_txt }| ).
 
 PERFORM log_banner USING '3. RAP EML (CREATE + VALIDACIÓN + ACTION approveOrder + READ)'.
 
@@ -4208,9 +4391,9 @@ MODIFY ENTITIES OF zlab_i_order_overview
   FAILED DATA(lt_failed_val)
   REPORTED DATA(lt_reported_val).
 
-out->write( |Validación BDEF validateAmount -> fallidos: { lines( lt_failed_val ) }| ).
+cl_demo_output=>write( |Validación BDEF validateAmount -> fallidos: { lines( lt_failed_val ) }| ).
 LOOP AT lt_reported_val INTO DATA(ls_rep).
-  out->write( |  [REPORTED { ls_rep-severity }] { ls_rep-message }| ).
+  cl_demo_output=>write( |  [REPORTED { ls_rep-severity }] { ls_rep-message }| ).
 ENDLOOP.
 
 * B) Crear pedido válido y aprobarlo mediante la acción RAP approveOrder
@@ -4237,7 +4420,7 @@ READ ENTITIES OF zlab_i_order_overview
   RESULT DATA(lt_read_res).
 
 LOOP AT lt_read_res INTO DATA(ls_ord).
-  out->write( |EML READ -> { ls_ord-order_id } \\| Cliente: { ls_ord-customer_id } \\| Importe: { ls_ord-net_amount } \\| Estado: { ls_ord-status }| ).
+  cl_demo_output=>write( |EML READ -> { ls_ord-order_id } \\| Cliente: { ls_ord-customer_id } \\| Importe: { ls_ord-net_amount } \\| Estado: { ls_ord-status }| ).
 ENDLOOP.
 
 PERFORM log_banner USING '4. CONSULTA SQL PARA TRAZA ST05 Y PERFILADOR SAT'.
@@ -4248,8 +4431,9 @@ SELECT status, COUNT( * ) AS total_rows, SUM( net_amount ) AS total_eur
   INTO TABLE @DATA(lt_stats).
 
 LOOP AT lt_stats INTO DATA(ls_stat).
-  out->write( |  Estado { ls_stat-status }: { ls_stat-total_rows } pedidos · { ls_stat-total_eur } EUR| ).
+  cl_demo_output=>write( |  Estado { ls_stat-status }: { ls_stat-total_rows } pedidos · { ls_stat-total_eur } EUR| ).
 ENDLOOP.
+cl_demo_output=>display( ).
 
 MESSAGE s004(zlab_msg) WITH 'ORD-EML-01' 'approveOrder'.
 `,
@@ -5094,6 +5278,7 @@ class AbapRuntime {
         this.functions = Object.create(null);
         this.includes = Object.create(null);
         this.structTypes = Object.create(null);
+        this.scalarTypes = Object.create(null);
         this.tableTypes = new Set();
         this.globalScope = Object.create(null);
         this.staticVars = Object.create(null);
@@ -6134,6 +6319,11 @@ class AbapRuntime {
                 this.tableTypes.add(tabTypeMatch[1].toLowerCase());
                 continue;
             }
+            const scalarTypeMatch = t.match(/^TYPES\s+(\w+)\s+TYPE\s+(\w+)/i);
+            if (scalarTypeMatch) {
+                this.scalarTypes[scalarTypeMatch[1].toLowerCase()] = scalarTypeMatch[2].toLowerCase();
+                continue;
+            }
             const ifaceMatch = t.match(/^INTERFACES\s+(\w+)/i);
             if (ifaceMatch) {
                 const ifaceName = ifaceMatch[1].toLowerCase();
@@ -6170,12 +6360,15 @@ class AbapRuntime {
             if (aliasMatch) {
                 const aliasName = aliasMatch[1].toLowerCase();
                 const targetMember = aliasMatch[2].toLowerCase();
+                if (!def.aliases)
+                    def.aliases = Object.create(null);
+                def.aliases[aliasName] = targetMember;
                 if (def.methods[targetMember]) {
                     def.methods[aliasName] = def.methods[targetMember];
                 }
                 continue;
             }
-            const dataMatch = t.match(/^(CLASS-DATA|DATA|CONSTANTS)\s+(\w+)\s+TYPE\s+(?:(?:(?:STANDARD|SORTED|HASHED)\s+)?(TABLE)\s+OF\s+(\w+)(?:\s+WITH\s+.*)?|REF\s+TO\s+(\w+)|([^\s]+))(?:\s+VALUE\s+(.+))?/i);
+            const dataMatch = t.match(/^(CLASS-DATA|DATA|CONSTANTS)\s+(\w+)\s+TYPE\s+(?:(?:(?:STANDARD|SORTED|HASHED)\s+)?(TABLE)\s+OF\s+(\w+)(?:\s+WITH\s+.*)?|REF\s+TO\s+(\w+)|(\w+)(?:\s+LENGTH\s+\d+)?(?:\s+DECIMALS\s+\d+)?)(?:\s+VALUE\s+(.+))?$/i);
             if (dataMatch) {
                 const kw = dataMatch[1].toUpperCase();
                 const isStatic = kw === 'CLASS-DATA' || kw === 'CONSTANTS';
@@ -6256,7 +6449,7 @@ class AbapRuntime {
                 def.interfaces.push(ifaceMatch[1].toLowerCase());
                 continue;
             }
-            const dataMatch = t.match(/^(CLASS-DATA|DATA|CONSTANTS)\s+(\w+)\s+TYPE\s+(?:(?:(?:STANDARD|SORTED|HASHED)\s+)?(TABLE)\s+OF\s+(\w+)(?:\s+WITH\s+.*)?|REF\s+TO\s+(\w+)|([^\s]+))(?:\s+VALUE\s+(.+))?/i);
+            const dataMatch = t.match(/^(CLASS-DATA|DATA|CONSTANTS)\s+(\w+)\s+TYPE\s+(?:(?:(?:STANDARD|SORTED|HASHED)\s+)?(TABLE)\s+OF\s+(\w+)(?:\s+WITH\s+.*)?|REF\s+TO\s+(\w+)|(\w+)(?:\s+LENGTH\s+\d+)?(?:\s+DECIMALS\s+\d+)?)(?:\s+VALUE\s+(.+))?$/i);
             if (dataMatch) {
                 const kw = dataMatch[1].toUpperCase();
                 const isStatic = kw === 'CLASS-DATA' || kw === 'CONSTANTS';
@@ -6317,7 +6510,7 @@ class AbapRuntime {
             }
             if (!currentKind || !part.trim())
                 continue;
-            const paramRegex = /(?:VALUE\(\s*(\w+)\s*\)|(\w+))\s+TYPE\s+(?:REF\s+TO\s+|(?:STANDARD|SORTED|HASHED)\s+TABLE\s+OF\s+)?(\w+)(?:\s+DEFAULT\s+('[^']*'|[^\s]+))?/gi;
+            const paramRegex = /(?:VALUE\(\s*(\w+)\s*\)|(\w+))\s+TYPE\s+(?:REF\s+TO\s+|(?:STANDARD|SORTED|HASHED)\s+TABLE\s+OF\s+)?(\w+)(?:\s+LENGTH\s+\d+)?(?:\s+DECIMALS\s+\d+)?(?:\s+DEFAULT\s+('[^']*'|[^\s]+))?/gi;
             let match;
             while ((match = paramRegex.exec(part)) !== null) {
                 const pName = (match[1] || match[2]).toLowerCase();
@@ -6351,7 +6544,7 @@ class AbapRuntime {
                     ? this.interfaces[mName.split('~')[0]]?.methods[mName.split('~')[1]]
                     : undefined;
                 const existing = def.methods[mName] ?? this.findInheritedMethod(def.parent, mName) ?? ifaceFallback;
-                def.methods[mName] = {
+                const compiledMethod = {
                     name: mName,
                     isStatic: existing?.isStatic ?? false,
                     isTesting: existing?.isTesting ?? false,
@@ -6359,6 +6552,24 @@ class AbapRuntime {
                     forEvent: existing?.forEvent,
                     body: compileBlock(body.slice(i + 1, endIdx)),
                 };
+                def.methods[mName] = compiledMethod;
+                // Keep ALIASES in this class and inherited aliases synchronized with the implemented/redefined method
+                let curCls = def;
+                const visitedAlias = new Set();
+                while (curCls && !visitedAlias.has(curCls.name)) {
+                    visitedAlias.add(curCls.name);
+                    if (curCls.aliases) {
+                        for (const [aliasKey, targetKey] of Object.entries(curCls.aliases)) {
+                            if (targetKey === mName) {
+                                def.methods[aliasKey] = compiledMethod;
+                            }
+                            else if (aliasKey === mName) {
+                                def.methods[targetKey] = compiledMethod;
+                            }
+                        }
+                    }
+                    curCls = curCls.parent ? this.classes[curCls.parent] : undefined;
+                }
                 i = endIdx + 1;
                 continue;
             }
@@ -6443,6 +6654,8 @@ class AbapRuntime {
             return [];
         if (this.structTypes[clean])
             return { ...this.structTypes[clean] };
+        if (this.scalarTypes[clean])
+            return defaultValueForType(this.scalarTypes[clean]);
         return defaultValueForType(clean);
     }
     executeNodes(nodes, scope, self) {
@@ -7328,8 +7541,10 @@ class AbapRuntime {
             this.tableTypes.add(tabTypeMatch[1].toLowerCase());
             return;
         }
-        // TYPES <name> TYPE <simple>
-        if (/^TYPES\s+\w+\s+TYPE\s+/i.test(t)) {
+        // TYPES <name> TYPE <simple> [LENGTH n] [DECIMALS d]
+        const scalarTypeMatch = t.match(/^TYPES\s+(\w+)\s+TYPE\s+(\w+)/i);
+        if (scalarTypeMatch) {
+            this.scalarTypes[scalarTypeMatch[1].toLowerCase()] = scalarTypeMatch[2].toLowerCase();
             return;
         }
         // FIELD-SYMBOLS <fs> TYPE ...
@@ -7986,12 +8201,14 @@ class AbapRuntime {
             this.assignTarget(delItabMatch[1], kept, scope, self);
             return;
         }
-        // READ TABLE <itab> supports both clause orderings:
-        //   READ TABLE itab INTO/ASSIGNING/TRANSPORTING ... INDEX/WITH KEY ...
-        //   READ TABLE itab INDEX/WITH KEY ... INTO/ASSIGNING/TRANSPORTING ...
-        const readTabMatchA = t.match(/^READ\s+TABLE\s+([\w><-]+)\s+(?:INTO\s+(?:DATA\(\s*(\w+)\s*\)|(\w+))|ASSIGNING\s+(?:FIELD-SYMBOL\(\s*<(\w+)>\s*\)|<(\w+)>)|(TRANSPORTING\s+NO\s+FIELDS))\s+(?:INDEX\s+(.+)|WITH\s+(?:TABLE\s+)?KEY\s+(.+))$/i);
+        // READ TABLE <itab> supports both clause orderings and optional BINARY SEARCH:
+        //   READ TABLE itab INTO/ASSIGNING/TRANSPORTING ... INDEX/WITH KEY ... [BINARY SEARCH]
+        //   READ TABLE itab INDEX/WITH KEY ... INTO/ASSIGNING/TRANSPORTING ... [BINARY SEARCH]
+        const hasBinarySearch = /\s+BINARY\s+SEARCH$/i.test(t);
+        const readStmtClean = hasBinarySearch ? t.replace(/\s+BINARY\s+SEARCH$/i, '').trim() : t;
+        const readTabMatchA = readStmtClean.match(/^READ\s+TABLE\s+([\w><-]+)\s+(?:INTO\s+(?:DATA\(\s*(\w+)\s*\)|(\w+))|ASSIGNING\s+(?:FIELD-SYMBOL\(\s*<(\w+)>\s*\)|<(\w+)>)|(TRANSPORTING\s+NO\s+FIELDS))\s+(?:INDEX\s+(.+)|WITH\s+(?:TABLE\s+)?KEY\s+(.+))$/i);
         const readTabMatchB = !readTabMatchA
-            ? t.match(/^READ\s+TABLE\s+([\w><-]+)\s+(?:INDEX\s+(.+?)|WITH\s+(?:TABLE\s+)?KEY\s+(.+?))\s+(?:INTO\s+(?:DATA\(\s*(\w+)\s*\)|(\w+))|ASSIGNING\s+(?:FIELD-SYMBOL\(\s*<(\w+)>\s*\)|<(\w+)>)|(TRANSPORTING\s+NO\s+FIELDS))$/i)
+            ? readStmtClean.match(/^READ\s+TABLE\s+([\w><-]+)\s+(?:INDEX\s+(.+?)|WITH\s+(?:TABLE\s+)?KEY\s+(.+?))\s+(?:INTO\s+(?:DATA\(\s*(\w+)\s*\)|(\w+))|ASSIGNING\s+(?:FIELD-SYMBOL\(\s*<(\w+)>\s*\)|<(\w+)>)|(TRANSPORTING\s+NO\s+FIELDS))$/i)
             : null;
         if (readTabMatchA || readTabMatchB) {
             const tabExpr = readTabMatchA ? readTabMatchA[1] : readTabMatchB[1];
@@ -8009,8 +8226,56 @@ class AbapRuntime {
                     foundIdx = idx;
             }
             else if (keyExpr) {
-                const condNorm = keyExpr.replace(/\s+(?=\w+\s*=)/g, ' AND ');
-                foundIdx = target.findIndex((row) => isPlainRecord(row) && this.evalCondition(condNorm, Object.assign(Object.create(scope), row), self));
+                const cleanKeyExpr = keyExpr.replace(/\s+BINARY\s+SEARCH\b/gi, '').trim();
+                const singleEqM = hasBinarySearch ? cleanKeyExpr.match(/^(\w+)\s*=\s*(.+)$/) : null;
+                if (hasBinarySearch && singleEqM && !/\s+AND\s+/i.test(cleanKeyExpr)) {
+                    const kCol = singleEqM[1].toLowerCase();
+                    const kVal = this.evalExpression(singleEqM[2], scope, self);
+                    let isSortedAsc = true;
+                    for (let si = 1; si < target.length; si++) {
+                        const prev = isPlainRecord(target[si - 1]) ? target[si - 1][kCol] : undefined;
+                        const curr = isPlainRecord(target[si]) ? target[si][kCol] : undefined;
+                        if (typeof prev === 'number' && typeof curr === 'number') {
+                            if (prev > curr) {
+                                isSortedAsc = false;
+                                break;
+                            }
+                        }
+                        else if (String(prev ?? '') > String(curr ?? '')) {
+                            isSortedAsc = false;
+                            break;
+                        }
+                    }
+                    if (!isSortedAsc) {
+                        const warnMsg = `[AVISO SAP REAL] READ TABLE ${tabExpr.toUpperCase()} ... BINARY SEARCH ejecutado sobre tabla NO ordenada por ${kCol.toUpperCase()}: en SAP real puede devolver sy-subrc = 4 aunque el registro exista. Ordena primero con SORT ${tabExpr} BY ${kCol}.`;
+                        this.output.push(warnMsg);
+                        this.screen.messages.push({ text: warnMsg, type: 'W', line });
+                    }
+                    let lo = 0;
+                    let hi = target.length - 1;
+                    while (lo <= hi) {
+                        const mid = (lo + hi) >> 1;
+                        const row = target[mid];
+                        const midVal = isPlainRecord(row) ? row[kCol] : undefined;
+                        const cmp = typeof midVal === 'number' && typeof kVal === 'number'
+                            ? midVal - kVal
+                            : String(midVal ?? '').localeCompare(String(kVal ?? ''));
+                        if (cmp === 0) {
+                            foundIdx = mid;
+                            break;
+                        }
+                        else if (cmp < 0) {
+                            lo = mid + 1;
+                        }
+                        else {
+                            hi = mid - 1;
+                        }
+                    }
+                }
+                else {
+                    const condNorm = cleanKeyExpr.replace(/\s+(?=\w+\s*=)/g, ' AND ');
+                    foundIdx = target.findIndex((row) => isPlainRecord(row) && this.evalCondition(condNorm, Object.assign(Object.create(scope), row), self));
+                }
             }
             if (foundIdx >= 0) {
                 this.sy.tabix = foundIdx + 1;
@@ -8499,28 +8764,30 @@ class AbapRuntime {
             const driverName = faeMatch[1].toLowerCase();
             const driverTable = this.resolveVariable(faeMatch[1], scope, self);
             if (!Array.isArray(driverTable) || driverTable.length === 0) {
-                scope[targetVar] = isSingle || intoSingleMatch ? {} : [];
-                this.sy.subrc = 4;
-                this.sy.dbcnt = 0;
-                this.recordSqlTrace('SELECT', baseTableName, 0, performance.now() - sqlStart, t);
-                return;
+                // Authentic SAP ABAP behavior: FOR ALL ENTRIES with an empty driver table
+                // ignores the WHERE clause and reads ALL rows from the database table!
+                const warnText = `[AVISO SAP REAL] FOR ALL ENTRIES IN ${driverName.toUpperCase()} ejecutado con tabla vacía: en SAP real se ignora el WHERE y se leen TODAS las filas de ${baseTableName.toUpperCase()} (${rows.length} filas). Protege siempre con: IF ${driverName} IS NOT INITIAL.`;
+                this.output.push(warnText);
+                this.screen.messages.push({ text: warnText, type: 'W', line: this.currentLine });
             }
-            const cleanWhere = whereMatch ? whereMatch[1].replace(/@(\w+)/g, '$1').trim() : '';
-            const matchedMap = new Map();
-            for (const drvRow of driverTable) {
-                this.tick(this.currentLine);
-                const drvScope = Object.create(scope);
-                drvScope[driverName] = drvRow;
-                for (const row of rows) {
-                    const evalScope = Object.assign(Object.create(drvScope), row);
-                    if (!cleanWhere || this.evalCondition(cleanWhere, evalScope, self)) {
-                        const key = JSON.stringify(row);
-                        if (!matchedMap.has(key))
-                            matchedMap.set(key, row);
+            else {
+                const cleanWhere = whereMatch ? whereMatch[1].replace(/@(\w+)/g, '$1').trim() : '';
+                const matchedMap = new Map();
+                for (const drvRow of driverTable) {
+                    this.tick(this.currentLine);
+                    const drvScope = Object.create(scope);
+                    drvScope[driverName] = drvRow;
+                    for (const row of rows) {
+                        const evalScope = Object.assign(Object.create(drvScope), row);
+                        if (!cleanWhere || this.evalCondition(cleanWhere, evalScope, self)) {
+                            const key = JSON.stringify(row);
+                            if (!matchedMap.has(key))
+                                matchedMap.set(key, row);
+                        }
                     }
                 }
+                rows = Array.from(matchedMap.values());
             }
-            rows = Array.from(matchedMap.values());
         }
         else if (whereMatch) {
             const cleanWhere = whereMatch[1].replace(/@(\w+)/g, '$1').trim();
@@ -10968,6 +11235,9 @@ class AbapRuntime {
                 return undefined;
             }
             if (methodName === 'display' || methodName === 'write' || methodName === 'write_text' || methodName === 'write_data') {
+                if (methodName === 'display' && !binding.hasPositional && Object.keys(binding.importing).length === 0) {
+                    return undefined;
+                }
                 const val = binding.hasPositional
                     ? binding.positional
                     : binding.importing['data'] ?? binding.importing['text'] ?? Object.values(binding.importing)[0];
@@ -11958,13 +12228,70 @@ function executeAbapSandbox(code, options = {}) {
     });
   }
 
-  function runAtcCheckInBrowser() {
+  function mergeRepositoryObjects(userObjects) {
+    var aBuiltins = (examplesMod.SANDBOX_EXAMPLES || []).map(function (ex) {
+      return {
+        id: ex.id || "",
+        name: ex.name || "",
+        objectType: ex.objectType || "PROG",
+        packageName: ex.packageName || "ZLAB_CORE",
+        code: typeof ex.code === "string" ? ex.code : "",
+        custom: false,
+        storage: "builtin"
+      };
+    });
+
+    if (!Array.isArray(userObjects) || userObjects.length === 0) {
+      return aBuiltins;
+    }
+
+    var merged = aBuiltins.slice();
+    var byId = Object.create(null);
+    var byName = Object.create(null);
+    for (var i = 0; i < merged.length; i++) {
+      if (merged[i].id) { byId[merged[i].id] = i; }
+      if (merged[i].name) { byName[String(merged[i].name).toLowerCase()] = i; }
+    }
+
+    for (var u = 0; u < userObjects.length; u++) {
+      var raw = userObjects[u];
+      if (!raw || typeof raw !== "object" || typeof raw.code !== "string" || !raw.code.trim()) {
+        continue;
+      }
+      var norm = {
+        id: String(raw.id || ""),
+        name: String(raw.name || raw.techName || ("z_local_" + (u + 1))),
+        objectType: String(raw.objectType || "PROG").toUpperCase(),
+        packageName: String(raw.packageName || "$TMP").toUpperCase(),
+        code: raw.code,
+        custom: true,
+        storage: "indexeddb"
+      };
+      var matchIdx = -1;
+      if (norm.id && Object.prototype.hasOwnProperty.call(byId, norm.id)) {
+        matchIdx = byId[norm.id];
+      } else if (Object.prototype.hasOwnProperty.call(byName, norm.name.toLowerCase())) {
+        matchIdx = byName[norm.name.toLowerCase()];
+      }
+      if (matchIdx >= 0) {
+        merged[matchIdx] = norm;
+      } else {
+        byId[norm.id] = merged.length;
+        byName[norm.name.toLowerCase()] = merged.length;
+        merged.push(norm);
+      }
+    }
+    return merged;
+  }
+
+  function runAtcCheckInBrowser(userObjects) {
     hydrateBrowserState();
     var db = databaseMod.getLiveDatabase();
     var dbWithCds = workbenchMod.buildDatabaseWithMaterializedCds(db);
-    var aExamples = examplesMod.SANDBOX_EXAMPLES || [];
-    var repoSources = aExamples
-      .filter(function (e) { return e.objectType === "CLAS"; })
+    var aAllObjects = mergeRepositoryObjects(userObjects);
+    var userObjectsChecked = aAllObjects.filter(function (o) { return o.storage === "indexeddb"; }).length;
+    var repoSources = aAllObjects
+      .filter(function (e) { return e.objectType === "CLAS" || e.objectType === "INTF" || e.objectType === "INCL" || e.objectType === "FUGR"; })
       .map(function (e) { return e.code; });
 
     var totalLintErrors = 0;
@@ -11987,15 +12314,17 @@ function executeAbapSandbox(code, options = {}) {
       });
     }
 
-    for (var j = 0; j < aExamples.length; j++) {
-      var ex = aExamples[j];
+    for (var j = 0; j < aAllObjects.length; j++) {
+      var ex = aAllObjects[j];
+      var originSuffix = ex.storage === "indexeddb" ? " [SE80 Local]" : "";
+      var objLabel = (ex.objectType || "PROG") + " " + ex.name.toUpperCase() + originSuffix;
       var issues = linterMod.lintAbapCode(ex.code);
       var errs = issues.filter(function (x) { return x.severity === "error"; }).length;
       var warns = issues.filter(function (x) { return x.severity === "warning"; }).length;
       totalLintErrors += errs;
       totalLintWarnings += warns;
       details.push({
-        object: (ex.objectType || "PROG") + " " + ex.name.toUpperCase(),
+        object: objLabel,
         check: "Clean ABAP / Cumplimiento Legal",
         status: errs > 0 ? "ERROR" : (warns > 0 ? "WARN" : "OK"),
         detail: errs + " errores, " + warns + " avisos"
@@ -12009,13 +12338,19 @@ function executeAbapSandbox(code, options = {}) {
         });
         var passed = runRes.unitTests.filter(function (t) { return t.status === "passed"; }).length;
         var failed = runRes.unitTests.filter(function (t) { return t.status === "failed"; }).length;
+        var hasRuntimeErr = !runRes.success && runRes.errors && runRes.errors.length > 0;
+        if (hasRuntimeErr && failed === 0) {
+          failed = 1;
+        }
         totalTestsPassed += passed;
         totalTestsFailed += failed;
         details.push({
-          object: (ex.objectType || "CLAS") + " " + ex.name.toUpperCase(),
+          object: objLabel,
           check: "ABAP Unit Suite",
-          status: failed > 0 ? "ERROR" : "OK",
-          detail: passed + "/" + (passed + failed) + " pruebas unitarias aprobadas (" + runRes.durationMs + " ms)"
+          status: (failed > 0 || hasRuntimeErr) ? "ERROR" : "OK",
+          detail: hasRuntimeErr
+            ? ("Error ejecutando tests: " + runRes.errors[0].message)
+            : (passed + "/" + (passed + failed) + " pruebas unitarias aprobadas (" + runRes.durationMs + " ms)")
         });
       }
     }
@@ -12029,6 +12364,7 @@ function executeAbapSandbox(code, options = {}) {
         totalLintWarnings: totalLintWarnings,
         totalTestsPassed: totalTestsPassed,
         totalTestsFailed: totalTestsFailed,
+        userObjectsChecked: userObjectsChecked,
         checkedAt: new Date().toISOString()
       },
       details: details
@@ -12285,7 +12621,7 @@ function executeAbapSandbox(code, options = {}) {
           return {
             ok: true,
             status: 200,
-            data: runAtcCheckInBrowser()
+            data: runAtcCheckInBrowser(body.userObjects)
           };
         }
 
@@ -12294,13 +12630,13 @@ function executeAbapSandbox(code, options = {}) {
           var released = workbenchMod.releaseTransportRequest(trId);
           persistBrowserState();
           var wbSnap = workbenchMod.getWorkbenchSnapshot();
-          var aExamples = examplesMod.SANDBOX_EXAMPLES || [];
+          var aMergedObjects = mergeRepositoryObjects(body.userObjects);
           return {
             ok: true,
             status: 200,
             data: {
               success: true,
-              message: "Orden de transporte " + released.id + " liberada con " + released.objects.length + " objetos reproducibles.",
+              message: "Orden de transporte " + released.id + " liberada con " + released.objects.length + " objetos Workbench y " + aMergedObjects.length + " objetos fuente.",
               transport: released,
               workbench: wbSnap,
               exportBundle: {
@@ -12312,11 +12648,12 @@ function executeAbapSandbox(code, options = {}) {
                 ddicTables: wbSnap.ddicTables,
                 cdsViews: wbSnap.cdsViews,
                 serviceBindings: wbSnap.serviceBindings,
-                programsAndClasses: aExamples.map(function (e) {
+                programsAndClasses: aMergedObjects.map(function (e) {
                   return {
                     objectType: e.objectType || "PROG",
                     packageName: e.packageName || "ZLAB_CORE",
                     name: e.name,
+                    storage: e.storage || "builtin",
                     code: e.code
                   };
                 })

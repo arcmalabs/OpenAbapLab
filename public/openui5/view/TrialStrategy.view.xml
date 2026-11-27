@@ -14,10 +14,10 @@
           selectionChange=".onParityFilterChange">
           <items>
             <SegmentedButtonItem key="Todos" text="{i18n>commonAll}" />
-            <SegmentedButtonItem key="Superior al Trial" text="{i18n>trialFilterSuperior}" />
-            <SegmentedButtonItem key="Paridad Alta" text="{i18n>trialFilterHighParity}" />
-            <SegmentedButtonItem key="Equivalente Clean-Room" text="{i18n>trialFilterCleanRoom}" />
-            <SegmentedButtonItem key="Excluido por Licencia SAP" text="{i18n>trialFilterLegalLimit}" />
+            <SegmentedButtonItem key="Ventaja de Acceso" text="{i18n>trialFilterAccess}" />
+            <SegmentedButtonItem key="Cobertura Educativa" text="{i18n>trialFilterEducational}" />
+            <SegmentedButtonItem key="Simulación Pedagógica" text="{i18n>trialFilterSimulation}" />
+            <SegmentedButtonItem key="Excluido / Fuera de Alcance" text="{i18n>trialFilterExcluded}" />
           </items>
         </SegmentedButton>
         <ToolbarSpacer />

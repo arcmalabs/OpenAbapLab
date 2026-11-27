@@ -35,7 +35,7 @@ Quien haya intentado aprender o enseñar ABAP sabe lo frustrante que puede ser e
 #### Escribir y organizar código como en SE80
 - **Entorno OpenUI5 1.120 LTS** con barra de menús clásica, modo español/inglés, 6 temas visuales (claro, oscuro y alto contraste) y editor basado en Ace con formateador (*Pretty Printer*) y análisis estático (*Clean ABAP / Clean Core Linter*).
 - **Repositorio SE80 local en `IndexedDB`:** organiza tus `PROG`, `CLAS`, `INTF`, `INCL` y `FUGR` por paquetes (`$TMP`, `ZLAB_AGORA`, `ZLAB_CORE`, `ZLAB_SALES`, `ZLAB_CUSTOM`).
-- **28 ejemplos y cursos listos para ejecutar:** incluye el itinerario guiado **`ZLAB_AGORA`** (4 cursos, 15 lecciones progresivas de principiante a ABAP Cloud) más 13 talleres avanzados.
+- **29 ejemplos y cursos listos para ejecutar:** incluye el itinerario guiado **`ZLAB_AGORA`** (4 cursos, 16 lecciones progresivas de principiante a ABAP Cloud + lección puente hacia SAP real y Eclipse ADT) más 13 talleres avanzados.
 - **Importación y exportación:** trabaja con `.abap`, copias `.json` o exporta tu paquete en **ZIP compatible con abapGit**.
 - **Modo multipantalla:** abre el editor, la memoria, el depurador, la pantalla/ALV o cualquier vista del Workbench en pestañas separadas sincronizadas en vivo (`BroadcastChannel`).
 
@@ -55,10 +55,10 @@ Quien haya intentado aprender o enseñar ABAP sabe lo frustrante que puede ser e
 - **RAP (`BDEF`) y EML educativo:** define comportamientos (`create`, `update`, `delete`, acciones y validaciones) e invócalos desde ABAP con `READ`/`MODIFY`/`COMMIT`/`ROLLBACK ENTITIES`.
 - **Fiori Elements y OData v4:** previsualiza un *List Report* + *Object Page* con filtros, KPIs y acciones RAP, y prueba consultas `$filter`, `$orderby`, `$top`, `$count`, `$search` y `$metadata` XML.
 - **Autorizaciones (`PFCG` / `AUTHORITY-CHECK` / `SU53`):** cambia de perfil (`Z_DEV_FULL`, `Z_SALES_CLERK`, `Z_DISPLAY_ONLY`), ajusta objetos de autorización y revisa el log `SU53`.
-- **Transportes (`SE09`) y Control de Calidad:** pasa validaciones de Linter, ABAP Unit y CDS antes de liberar y exportar órdenes reproducibles.
+- **Transportes (`SE09`) y Control de Calidad:** pasa validaciones de Linter, ABAP Unit y CDS (incluyendo tus propios objetos guardados en `IndexedDB`) antes de liberar y exportar órdenes reproducibles.
 
 #### Documentación de arquitectura y despliegue estático integrada
-Desde el menú **Plataforma** puedes consultar la matriz de compatibilidad *clean-room*, la comparativa frente a SAP ABAP Trial (con katas cargables en el Sandbox), el modelo de seguridad y las plantillas **IaC 100 % sin backend** (AWS S3 privado + CloudFront OAC en Terraform, `Dockerfile` estático con Nginx non-root y workflow de GitHub Pages).
+Desde el menú **Plataforma** puedes consultar la matriz de compatibilidad *clean-room*, una comparativa honesta frente a SAP ABAP Trial (con límites claros y katas cargables en el Sandbox), el modelo de seguridad y las plantillas **IaC 100 % sin backend** (AWS S3 privado + CloudFront OAC en Terraform, `Dockerfile` estático con Nginx non-root y workflow de GitHub Pages).
 
 ---
 
@@ -68,16 +68,18 @@ El proyecto está diseñado para ser lo más ligero y fácil de mantener posible
 
 ```text
 openabaplab/
-├── lib/abap/                         # Motor ABAP, CDS, RAP, Linter y cursos (TypeScript puro)
+├── lib/abap/                         # Motor ABAP, CDS, RAP, Linter, cursos y blueprintData.json
 ├── scripts/
-│   └── build-abap-browser-runtime.mjs # Compila lib/abap/*.ts a un único módulo de navegador
+│   └── build-abap-browser-runtime.mjs # Compila lib/abap/*.ts y regenera abapBrowserRuntime.js + initialData.js
+├── tests/
+│   └── openabap.test.mjs             # Suite automatizada (node:test) de motor, 29 ejemplos, katas, CDS, linter y ATC/SE09
 ├── public/openui5/                   # Aplicación estática completa (lista para desplegar)
 │   ├── index.html & Component.js     # Arranque OpenUI5 1.120 LTS (ES/EN)
 │   ├── view/ & controller/           # Vistas XML y controladores MVC
-│   ├── model/                        # Runtime compilado, IndexedDB SE80, BroadcastChannel y GA4 opt-in
+│   ├── model/                        # Runtime compilado, initialData generado, IndexedDB SE80, BroadcastChannel y GA4 opt-in
 │   └── i18n/ & css/ & assets/        # Internacionalización, estilos y recursos
 ├── .github/workflows/
-│   └── deploy-github-pages.yml       # Build automático y publicación en GitHub Pages
+│   └── deploy-github-pages.yml       # Typecheck, build, tests automatizados, chequeo JS/XML y publicación en GitHub Pages
 ├── package.json                      # Solo TypeScript en devDependencies (0 dependencias de runtime)
 └── tsconfig.json                     # Validación de tipos sobre lib/**/*.ts
 ```
@@ -101,18 +103,18 @@ python3 -m http.server 8080 --directory public/openui5
 
 Después abre **http://localhost:8080** en tu navegador.
 
-#### Si editas el motor TypeScript (`lib/abap/*.ts`)
+#### Si editas el motor TypeScript (`lib/abap/*.ts`) o los metadatos (`blueprintData.json`)
 
-Instala `typescript` (única dependencia de desarrollo), valida tipos y regenera el bundle del navegador:
+Instala `typescript` (única dependencia de desarrollo), valida tipos, regenera los artefactos del navegador (`abapBrowserRuntime.js` e `initialData.js`) y pasa la suite de pruebas automatizadas:
 
 ```bash
 npm install
-npm run typecheck
-npm run build:runtime
+npm run verify
+# Equivale a: npm run typecheck && npm run build:runtime && npm test
 ```
 
 #### Despliegue gratuito en GitHub Pages:
-Activa **Settings → Pages → Source: GitHub Actions** en la rama `main`. El workflow [.github/workflows/deploy-github-pages.yml](.github/workflows/deploy-github-pages.yml) compila el motor y publica `public/openui5/` automáticamente. Si tienes curiosidad (como yo) por ver quien visita la herramienta debes activar GA4 *opt-in*, define `GA_MEASUREMENT_ID` (`G-XXXXXXXXXX`) en **Actions → Variables**.
+Activa **Settings → Pages → Source: GitHub Actions** en la rama `main`. El workflow [.github/workflows/deploy-github-pages.yml](.github/workflows/deploy-github-pages.yml) ejecuta `typecheck`, compila el motor y `initialData.js`, pasa `npm test`, valida los ficheros JS/XML de OpenUI5 y publica `public/openui5/` automáticamente. Si tienes curiosidad (como yo) por ver quien visita la herramienta debes activar GA4 *opt-in*, define `GA_MEASUREMENT_ID` (`G-XXXXXXXXXX`) en **Actions → Variables**.
 
 ---
 
@@ -125,6 +127,19 @@ Activa **Settings → Pages → Source: GitHub Actions** en la rama `main`. El w
 | `F5` / `F6` / `F7` | Depurador `/h`: Paso a paso (*Step Into* / *Over* / *Out*) |
 | `Ctrl + S` / `Cmd + S` | Guardar el objeto actual en `IndexedDB` |
 | `Esc` | Restaurar vista dividida si el panel de salida está maximizado |
+
+---
+
+### Fase 3 — Hoja de ruta y mejoras futuras (`TODO`)
+
+OpenABAP Lab cubre hoy el «kilómetro cero» educativo para empezar en ABAP sin fricción, pero tiene limitaciones técnicas deliberadas y margen de evolución. Estas son las líneas abiertas para una **Fase 3 / v2**:
+
+- [ ] **Evaluar `@abaplint/core` + `@abaplint/transpiler` para el motor v2:** sustituir o complementar el actual intérprete basado en patrones/regex por una gramática formal de ABAP que aporte tipado estático real, aritmética de fechas/horas (`TYPE d`/`t`), ceros a la izquierda (`TYPE n`), precisión empaquetada (`TYPE p DECIMALS`) y tablas `SORTED`/`HASHED` con validación real de claves únicas.
+- [ ] **Modularizar el código fuente para facilitar contribuciones:** dividir el monolito [lib/abap/interpreter.ts](lib/abap/interpreter.ts) y los controladores grandes de OpenUI5 (`SandboxIde`, `AuxShell`, `Workbench`) en módulos pequeños y desacoplados con pruebas unitarias por módulo.
+- [ ] **Modo 100 % offline / intranet cerrada:** ofrecer un build opcional que empaquete el runtime de OpenUI5 en local en lugar de depender del CDN público `sdk.openui5.org` para aulas sin acceso a Internet.
+- [ ] **Depurador `/h` interactivo en vivo:** evolucionar de la traza determinista pregrabada (1.500 pasos) a una ejecución pausable con *Watchpoints* y modificación de variables en caliente.
+- [ ] **Open CDS, OData v4 y RAP más ricos:** añadir asociaciones CDS (`association to`), parámetros, filtros OData v4 compuestos (`and`/`or`/`contains`, `$expand`, `$select`) y soporte educativo para clases *Behavior Handler* simples escritas por el alumno.
+- [ ] **Ecosistema de katas comunitarias y modo aula:** permitir importar packs de ejercicios desde GitHub / `abapGit` y exportar resultados de ABAP Unit en JSON/CSV para docentes y *bootcamps*.
 
 ---
 
@@ -143,7 +158,7 @@ Anyone who has tried learning or teaching ABAP knows how high the barrier to ent
 #### Code & Organize Like SE80
 - **OpenUI5 1.120 LTS Workspace** with a classic top menu bar, full Spanish/English i18n, 6 themes (light, dark, high contrast), and an Ace-powered editor with *Pretty Printer* and *Clean ABAP / Clean Core Linter*.
 - **Local SE80 Repository (`IndexedDB`):** organize `PROG`, `CLAS`, `INTF`, `INCL`, and `FUGR` objects across packages (`$TMP`, `ZLAB_AGORA`, `ZLAB_CORE`, `ZLAB_SALES`, `ZLAB_CUSTOM`).
-- **28 Ready-to-Run Programs & Lessons:** includes the **`ZLAB_AGORA`** curriculum (4 courses, 15 hands-on lessons from beginner to ABAP Cloud) plus 13 advanced demos.
+- **29 Ready-to-Run Programs & Lessons:** includes the **`ZLAB_AGORA`** curriculum (4 courses, 16 hands-on lessons from beginner to ABAP Cloud + a bridge lesson to real SAP systems and Eclipse ADT) plus 13 advanced demos.
 - **Import & Export:** work with `.abap` files, `.json` backups, or export an **abapGit-compatible ZIP**.
 - **Synchronized Multi-Window Mode:** pop out the editor, memory inspector, debugger, screen/ALV, or Workbench modules into live-synced browser tabs (`BroadcastChannel`).
 
@@ -163,10 +178,10 @@ Anyone who has tried learning or teaching ABAP knows how high the barrier to ent
 - **Educational RAP (`BDEF`) & EML:** configure behaviors (`create`, `update`, `delete`, actions, validations) and run `READ`/`MODIFY`/`COMMIT`/`ROLLBACK ENTITIES` directly from ABAP.
 - **Fiori Elements & OData v4:** preview a *List Report* + *Object Page* with filters, KPIs, and live RAP actions, plus an OData v4 explorer (`$filter`, `$orderby`, `$top`, `$count`, `$search`, `$metadata` XML).
 - **Simulated Authorizations (`PFCG` / `AUTHORITY-CHECK` / `SU53`):** switch profiles (`Z_DEV_FULL`, `Z_SALES_CLERK`, `Z_DISPLAY_ONLY`), edit authorization objects, and inspect live `SU53` logs.
-- **Transport Organizer (`SE09`) & Quality Gate:** run Linter, ABAP Unit, and CDS checks before releasing reproducible transport bundles.
+- **Transport Organizer (`SE09`) & Quality Gate:** run Linter, ABAP Unit, and CDS checks (including your own custom objects saved in `IndexedDB`) before releasing reproducible transport bundles.
 
 #### Built-In Architecture & Static Hosting Blueprints
-Under the **Platform** menu you will find the honest clean-room compatibility matrix, an SAP ABAP Trial comparison (with runnable migration katas), security & risk docs, and **100% backend-free IaC templates** (AWS S3 + CloudFront OAC Terraform, static non-root Nginx `Dockerfile`, and GitHub Pages CI/CD).
+Under the **Platform** menu you will find the honest clean-room compatibility matrix, a transparent comparison against SAP ABAP Trial (with explicit limits and runnable migration katas), security & risk docs, and **100% backend-free IaC templates** (AWS S3 + CloudFront OAC Terraform, static non-root Nginx `Dockerfile`, and GitHub Pages CI/CD).
 
 ---
 
@@ -176,16 +191,18 @@ OpenABAP Lab is intentionally minimal: **no Node.js server, no external database
 
 ```text
 openabaplab/
-├── lib/abap/                         # Pure TypeScript ABAP, CDS, RAP, Linter & curriculum engine
+├── lib/abap/                         # Pure TypeScript ABAP, CDS, RAP, Linter, curriculum & blueprintData.json
 ├── scripts/
-│   └── build-abap-browser-runtime.mjs # Compiles lib/abap/*.ts into a single browser module
+│   └── build-abap-browser-runtime.mjs # Compiles lib/abap/*.ts and regenerates abapBrowserRuntime.js + initialData.js
+├── tests/
+│   └── openabap.test.mjs             # Automated test suite (node:test) for engine, 29 examples, katas, CDS, linter & ATC/SE09
 ├── public/openui5/                   # Self-contained static app (ready to host anywhere)
 │   ├── index.html & Component.js     # OpenUI5 1.120 LTS bootstrap (ES/EN)
 │   ├── view/ & controller/           # XML views & MVC controllers
-│   ├── model/                        # Compiled runtime, SE80 IndexedDB, BroadcastChannel & opt-in GA4
+│   ├── model/                        # Compiled runtime, generated initialData, SE80 IndexedDB, BroadcastChannel & opt-in GA4
 │   └── i18n/ & css/ & assets/        # Localization, styles, and static assets
 ├── .github/workflows/
-│   └── deploy-github-pages.yml       # Automated runtime build & GitHub Pages deployment
+│   └── deploy-github-pages.yml       # Automated typecheck, runtime build, test suite, JS/XML checks & GitHub Pages deployment
 ├── package.json                      # TypeScript only in devDependencies (0 runtime dependencies)
 └── tsconfig.json                     # Strict TypeScript checking for lib/**/*.ts
 ```
@@ -209,18 +226,18 @@ python3 -m http.server 8080 --directory public/openui5
 
 Then open **http://localhost:8080** in your browser.
 
-#### Rebuilding the TypeScript Engine (`lib/abap/*.ts`)
+#### Rebuilding the TypeScript Engine (`lib/abap/*.ts`) or Blueprint Metadata
 
-Install `typescript` (the sole dev dependency), typecheck, and rebuild the browser bundle:
+Install `typescript` (the sole dev dependency), typecheck, rebuild the browser artifacts (`abapBrowserRuntime.js` and `initialData.js`), and run the automated test suite:
 
 ```bash
 npm install
-npm run typecheck
-npm run build:runtime
+npm run verify
+# Equivalent to: npm run typecheck && npm run build:runtime && npm test
 ```
 
 #### Free GitHub Pages Deployment
-Enable **Settings → Pages → Source: GitHub Actions** on `main`. [.github/workflows/deploy-github-pages.yml](.github/workflows/deploy-github-pages.yml) builds the runtime and publishes `public/openui5/`. If you're curious (like me) about who visits the tool, you need to enable GA4 opt-in by setting `GA_MEASUREMENT_ID` (`G-XXXXXXXXXX`) under **Actions → Variables** for opt-in Google Analytics 4.
+Enable **Settings → Pages → Source: GitHub Actions** on `main`. [.github/workflows/deploy-github-pages.yml](.github/workflows/deploy-github-pages.yml) runs `typecheck`, builds the runtime and `initialData.js`, executes `npm test`, checks OpenUI5 JS/XML syntax, and publishes `public/openui5/`. If you're curious (like me) about who visits the tool, you need to enable GA4 opt-in by setting `GA_MEASUREMENT_ID` (`G-XXXXXXXXXX`) under **Actions → Variables** for opt-in Google Analytics 4.
 
 ---
 
@@ -233,6 +250,19 @@ Enable **Settings → Pages → Source: GitHub Actions** on `main`. [.github/wor
 | `F5` / `F6` / `F7` | `/h` Debugger: Step Into / Step Over / Step Out |
 | `Ctrl + S` / `Cmd + S` | Save active object to `IndexedDB` |
 | `Esc` | Restore split view when output panel is maximized |
+
+---
+
+### Phase 3 — Roadmap & Future Improvements (`TODO`)
+
+OpenABAP Lab is built to remove "day-zero" friction for learners getting started with ABAP, while staying transparent about its current technical limits. These are the planned priorities for **Phase 3 / v2**:
+
+- [ ] **Evaluate `@abaplint/core` + `@abaplint/transpiler` for a v2 engine:** replace or augment the current pattern/regex-based interpreter with a formal ABAP grammar delivering strict static typing, real calendar date/time arithmetic (`TYPE d`/`t`), leading-zero `TYPE n`, enforced `TYPE p DECIMALS`, and true `SORTED`/`HASHED` unique-key semantics.
+- [ ] **Modularize large source files for easier open-source contributions:** split [lib/abap/interpreter.ts](lib/abap/interpreter.ts) and the large OpenUI5 controllers (`SandboxIde`, `AuxShell`, `Workbench`) into smaller, testable modules.
+- [ ] **True 100% offline / air-gapped classroom mode:** provide an optional build that self-hosts the OpenUI5 runtime instead of loading from the public `sdk.openui5.org` CDN.
+- [ ] **Live interactive `/h` debugger:** evolve from pre-recorded deterministic trace replay (1,500 steps) to suspendable execution with live variable editing and *Watchpoints*.
+- [ ] **Richer Open CDS, OData v4 & RAP pedagogy:** support CDS associations (`association to`) and parameters, compound OData v4 `$filter` (`and`/`or`/`contains`, `$expand`, `$select`), and lightweight student-authored RAP behavior handler classes.
+- [ ] **Community kata packs & classroom mode:** one-click import of exercise packs from GitHub / `abapGit` plus JSON/CSV export of ABAP Unit results for instructors and bootcamps.
 
 ---
 

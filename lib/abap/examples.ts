@@ -28,10 +28,11 @@ DATA(lv_nivel) = COND string(
 
 DATA(lv_saludo) = |Hola, { lv_usuario }! Bienvenido a { to_upper( lv_modulo ) }.|.
 
-out->write( lv_saludo ).
-out->write( |Nivel evaluado: { lv_nivel } (puntaje = { lv_puntaje })| ).
-out->write( |Longitud del mensaje: { strlen( lv_saludo ) } caracteres| ).
-out->write( |Fecha de sesión sintética: { sy-datum } / Usuario: { sy-uname }| ).
+cl_demo_output=>write( lv_saludo ).
+cl_demo_output=>write( |Nivel evaluado: { lv_nivel } (puntaje = { lv_puntaje })| ).
+cl_demo_output=>write( |Longitud del mensaje: { strlen( lv_saludo ) } caracteres| ).
+cl_demo_output=>write( |Fecha de sesión sintética: { sy-datum } / Usuario: { sy-uname }| ).
+cl_demo_output=>display( ).
 `,
   },
   {
@@ -42,26 +43,29 @@ out->write( |Fecha de sesión sintética: { sy-datum } / Usuario: { sy-uname }| 
     packageName: 'ZLAB_CORE',
     objectType: 'CLAS',
     description: 'Implementación orientada a objetos con herencia, interfaz y pruebas unitarias con cl_abap_unit_assert.',
-    code: `REPORT zcl_calculadora_test.
-*----------------------------------------------------------------------*
+    code: `*----------------------------------------------------------------------*
 * Ejemplo 02: Clases, interfaces, herencia y ABAP Unit (FOR TESTING)
 *----------------------------------------------------------------------*
 
 INTERFACE zif_estrategia_precio.
   METHODS calcular_total
-    IMPORTING iv_subtotal TYPE p
-    RETURNING VALUE(rv_total) TYPE p.
+    IMPORTING iv_subtotal TYPE decfloat34
+    RETURNING VALUE(rv_total) TYPE decfloat34.
 ENDINTERFACE.
 
 CLASS zcl_precio_base DEFINITION.
   PUBLIC SECTION.
     INTERFACES zif_estrategia_precio.
-    METHODS constructor IMPORTING iv_tasa_iva TYPE p DEFAULT 21.
-    METHODS calcular_total
-      IMPORTING iv_subtotal TYPE p
-      RETURNING VALUE(rv_total) TYPE p.
+    INTERFACES if_oo_adt_classrun.
+    ALIASES calcular_total FOR zif_estrategia_precio~calcular_total.
+    METHODS constructor IMPORTING iv_tasa_iva TYPE decfloat34 DEFAULT 21.
   PROTECTED SECTION.
-    DATA mv_tasa_iva TYPE p.
+    DATA mv_tasa_iva TYPE p LENGTH 5 DECIMALS 2.
+ENDCLASS.
+
+CLASS zcl_precio_enterprise DEFINITION INHERITING FROM zcl_precio_base.
+  PUBLIC SECTION.
+    METHODS zif_estrategia_precio~calcular_total REDEFINITION.
 ENDCLASS.
 
 CLASS zcl_precio_base IMPLEMENTATION.
@@ -69,22 +73,24 @@ CLASS zcl_precio_base IMPLEMENTATION.
     me->mv_tasa_iva = iv_tasa_iva.
   ENDMETHOD.
 
-  METHOD calcular_total.
+  METHOD zif_estrategia_precio~calcular_total.
     DATA(lv_impuesto) = iv_subtotal * me->mv_tasa_iva / 100.
     rv_total = round( val = iv_subtotal + lv_impuesto dec = 2 ).
   ENDMETHOD.
-ENDCLASS.
 
-CLASS zcl_precio_enterprise DEFINITION INHERITING FROM zcl_precio_base.
-  PUBLIC SECTION.
-    METHODS calcular_total REDEFINITION.
+  METHOD if_oo_adt_classrun~main.
+    DATA(lo_std) = NEW zcl_precio_base( iv_tasa_iva = 21 ).
+    DATA(lo_ent) = NEW zcl_precio_enterprise( iv_tasa_iva = 21 ).
+    out->write( |Tarifa estándar (1000 EUR): { lo_std->calcular_total( iv_subtotal = 1000 ) } EUR| ).
+    out->write( |Tarifa enterprise (1000 EUR): { lo_ent->calcular_total( iv_subtotal = 1000 ) } EUR| ).
+  ENDMETHOD.
 ENDCLASS.
 
 CLASS zcl_precio_enterprise IMPLEMENTATION.
-  METHOD calcular_total.
+  METHOD zif_estrategia_precio~calcular_total.
     DATA(lv_descuento) = iv_subtotal * 10 / 100.
     DATA(lv_neto) = iv_subtotal - lv_descuento.
-    rv_total = super->calcular_total( iv_subtotal = lv_neto ).
+    rv_total = super->zif_estrategia_precio~calcular_total( iv_subtotal = lv_neto ).
   ENDMETHOD.
 ENDCLASS.
 
@@ -123,13 +129,6 @@ CLASS ltc_precio_unit IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = lv_res exp = 0 ).
   ENDMETHOD.
 ENDCLASS.
-
-*--- Ejecución de demostración ---*
-DATA(lo_std) = NEW zcl_precio_base( iv_tasa_iva = 21 ).
-DATA(lo_ent) = NEW zcl_precio_enterprise( iv_tasa_iva = 21 ).
-
-out->write( |Tarifa estándar (1000 EUR): { lo_std->calcular_total( iv_subtotal = 1000 ) } EUR| ).
-out->write( |Tarifa enterprise (1000 EUR): { lo_ent->calcular_total( iv_subtotal = 1000 ) } EUR| ).
 `,
   },
   {
@@ -147,15 +146,15 @@ out->write( |Tarifa enterprise (1000 EUR): { lo_ent->calcular_total( iv_subtotal
 
 CLASS zcx_limite_credito DEFINITION INHERITING FROM cx_static_check.
   PUBLIC SECTION.
-    DATA mv_disponible TYPE p.
-    DATA mv_solicitado TYPE p.
+    DATA mv_disponible TYPE p LENGTH 13 DECIMALS 2.
+    DATA mv_solicitado TYPE p LENGTH 13 DECIMALS 2.
 ENDCLASS.
 
 CLASS zcl_validador_credito DEFINITION.
   PUBLIC SECTION.
     CLASS-METHODS validar
-      IMPORTING iv_disponible TYPE p
-                iv_solicitado TYPE p
+      IMPORTING iv_disponible TYPE decfloat34
+                iv_solicitado TYPE decfloat34
       RETURNING VALUE(rv_aprobado) TYPE abap_bool.
 ENDCLASS.
 
@@ -181,28 +180,29 @@ ENDCLASS.
 TRY.
     DATA(lv_ok) = zcl_validador_credito=>validar( iv_disponible = 15000 iv_solicitado = 4500 ).
     IF lv_ok = abap_true.
-      out->write( 'Caso 1: Solicitud de 4500 EUR aprobada correctamente.' ).
+      cl_demo_output=>write( 'Caso 1: Solicitud de 4500 EUR aprobada correctamente.' ).
     ENDIF.
   CATCH zcx_limite_credito INTO DATA(lx_err1).
-    out->write( |Error inesperado: { lx_err1->get_text( ) }| ).
+    cl_demo_output=>write( |Error inesperado: { lx_err1->get_text( ) }| ).
 ENDTRY.
 
 *--- Caso 2: Excepción controlada con CLEANUP ---*
 TRY.
     zcl_validador_credito=>validar( iv_disponible = 5000 iv_solicitado = 12000 ).
   CATCH zcx_limite_credito INTO DATA(lx_err2).
-    out->write( |Caso 2 capturado (ZCX_LIMITE_CREDITO): { lx_err2->get_text( ) }| ).
+    cl_demo_output=>write( |Caso 2 capturado (ZCX_LIMITE_CREDITO): { lx_err2->get_text( ) }| ).
   CLEANUP.
-    out->write( 'CLEANUP: Recursos temporales de validación liberados.' ).
+    cl_demo_output=>write( 'CLEANUP: Recursos temporales de validación liberados.' ).
 ENDTRY.
 
 *--- Caso 3: División entre cero estándar ---*
 TRY.
     DATA(lv_ratio) = 100 / 0.
-    out->write( lv_ratio ).
+    cl_demo_output=>write( lv_ratio ).
   CATCH cx_sy_zerodivide INTO DATA(lx_div).
-    out->write( |Caso 3 capturado (CX_SY_ZERODIVIDE): { lx_div->get_text( ) }| ).
+    cl_demo_output=>write( |Caso 3 capturado (CX_SY_ZERODIVIDE): { lx_div->get_text( ) }| ).
 ENDTRY.
+cl_demo_output=>display( ).
 `,
   },
   {
@@ -219,10 +219,10 @@ ENDTRY.
 *----------------------------------------------------------------------*
 
 TYPES: BEGIN OF ty_linea_pedido,
-         sku      TYPE string,
+         sku       TYPE string,
          categoria TYPE string,
-         cantidad TYPE i,
-         precio   TYPE p,
+         cantidad  TYPE i,
+         precio    TYPE p LENGTH 13 DECIMALS 2,
        END OF ty_linea_pedido.
 
 TYPES tt_lineas TYPE STANDARD TABLE OF ty_linea_pedido WITH EMPTY KEY.
@@ -240,21 +240,22 @@ DELETE lt_lineas WHERE cantidad = 0.
 * Ordenar por precio unitario descendente
 SORT lt_lineas BY precio DESCENDING.
 
-out->write( |Líneas válidas tras depuración: { lines( lt_lineas ) }| ).
+cl_demo_output=>write( |Líneas válidas tras depuración: { lines( lt_lineas ) }| ).
 
 DATA(lv_total_hw) = 0.
 LOOP AT lt_lineas INTO DATA(ls_linea) WHERE categoria = 'HARDWARE'.
   DATA(lv_subtotal) = ls_linea-cantidad * ls_linea-precio.
   lv_total_hw += lv_subtotal.
-  out->write( |[{ sy-tabix }] { ls_linea-sku } \\| Cant: { ls_linea-cantidad } \\| Subtotal: { lv_subtotal } EUR| ).
+  cl_demo_output=>write( |[{ sy-tabix }] { ls_linea-sku } \\| Cant: { ls_linea-cantidad } \\| Subtotal: { lv_subtotal } EUR| ).
 ENDLOOP.
 
-out->write( |Total categoría HARDWARE: { lv_total_hw } EUR| ).
+cl_demo_output=>write( |Total categoría HARDWARE: { lv_total_hw } EUR| ).
 
 READ TABLE lt_lineas INTO DATA(ls_iot) WITH KEY categoria = 'IOT'.
 IF sy-subrc = 0.
-  out->write( |Producto IOT encontrado: { ls_iot-sku } ({ ls_iot-precio } EUR)| ).
+  cl_demo_output=>write( |Producto IOT encontrado: { ls_iot-sku } ({ ls_iot-precio } EUR)| ).
 ENDIF.
+cl_demo_output=>display( ).
 `,
   },
   {
@@ -279,14 +280,14 @@ SELECT order_id, customer_id, net_amount, status
   ORDER BY net_amount DESCENDING
   INTO TABLE @DATA(lt_aprobados).
 
-out->write( |Pedidos APPROVED encontrados: { sy-dbcnt } (sy-subrc = { sy-subrc })| ).
+cl_demo_output=>write( |Pedidos APPROVED encontrados: { sy-dbcnt } (sy-subrc = { sy-subrc })| ).
 
 DATA(lv_suma) = 0.
 LOOP AT lt_aprobados INTO DATA(ls_ord).
   lv_suma += ls_ord-net_amount.
-  out->write( |  -> { ls_ord-order_id } \\| Cliente { ls_ord-customer_id } \\| { ls_ord-net_amount } EUR| ).
+  cl_demo_output=>write( |  -> { ls_ord-order_id } \\| Cliente { ls_ord-customer_id } \\| { ls_ord-net_amount } EUR| ).
 ENDLOOP.
-out->write( |Facturación sintética aprobada: { lv_suma } EUR| ).
+cl_demo_output=>write( |Facturación sintética aprobada: { lv_suma } EUR| ).
 
 * 2. Inserción de un nuevo pedido sintético y actualización de estado
 DATA(ls_nuevo) = VALUE #(
@@ -309,8 +310,9 @@ SELECT SINGLE order_id, status, net_amount
   INTO @DATA(ls_verificado).
 
 IF sy-subrc = 0.
-  out->write( |Verificación post-UPDATE: { ls_verificado-order_id } => { ls_verificado-status } ({ ls_verificado-net_amount } EUR)| ).
+  cl_demo_output=>write( |Verificación post-UPDATE: { ls_verificado-order_id } => { ls_verificado-status } ({ ls_verificado-net_amount } EUR)| ).
 ENDIF.
+cl_demo_output=>display( ).
 `,
   },
   {
@@ -331,7 +333,7 @@ ENDIF.
 CLASS zcl_odata_order_service DEFINITION.
   PUBLIC SECTION.
     METHODS get_high_value_summary
-      IMPORTING iv_min_amount TYPE p
+      IMPORTING iv_min_amount TYPE decfloat34
       RETURNING VALUE(rv_json) TYPE string.
 ENDCLASS.
 
@@ -357,8 +359,9 @@ ENDCLASS.
 DATA(lo_svc) = NEW zcl_odata_order_service( ).
 DATA(lv_payload) = lo_svc->get_high_value_summary( iv_min_amount = 2000 ).
 
-out->write( 'Endpoint Open Standard: GET odata/v4/Orders?$filter=net_amount ge 2000' ).
-out->write( |Resumen OData v4 proyectado: { lv_payload }| ).
+cl_demo_output=>write( 'Endpoint Open Standard: GET odata/v4/Orders?$filter=net_amount ge 2000' ).
+cl_demo_output=>write( |Resumen OData v4 proyectado: { lv_payload }| ).
+cl_demo_output=>display( ).
 `,
   },
   {
@@ -376,12 +379,13 @@ out->write( |Resumen OData v4 proyectado: { lv_payload }| ).
 *----------------------------------------------------------------------*
 CLASS zcl_order_service DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
+    INTERFACES if_oo_adt_classrun.
     METHODS get_top_country_revenue
       RETURNING VALUE(rv_summary) TYPE string.
     METHODS calculate_net_after_tier
-      IMPORTING iv_amount TYPE p
+      IMPORTING iv_amount TYPE decfloat34
                 iv_tier   TYPE string
-      RETURNING VALUE(rv_final) TYPE p.
+      RETURNING VALUE(rv_final) TYPE decfloat34.
 ENDCLASS.
 
 CLASS zcl_order_service IMPLEMENTATION.
@@ -401,12 +405,17 @@ CLASS zcl_order_service IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD calculate_net_after_tier.
-    DATA(lv_factor) = SWITCH p( iv_tier
+    DATA(lv_factor) = SWITCH decfloat34( iv_tier
       WHEN 'ENTERPRISE' THEN 0.90
       WHEN 'STANDARD'   THEN 0.95
       ELSE 1
     ).
     rv_final = iv_amount * lv_factor.
+  ENDMETHOD.
+
+  METHOD if_oo_adt_classrun~main.
+    out->write( me->get_top_country_revenue( ) ).
+    out->write( |Simulación ENTERPRISE sobre 5000 EUR: { me->calculate_net_after_tier( iv_amount = 5000 iv_tier = 'ENTERPRISE' ) DECIMALS = 2 } EUR| ).
   ENDMETHOD.
 ENDCLASS.
 
@@ -432,10 +441,6 @@ CLASS ltc_order_service IMPLEMENTATION.
     cl_abap_unit_assert=>assert_not_initial( act = lv_res msg = 'Resumen CDS no puede estar vacío' ).
   ENDMETHOD.
 ENDCLASS.
-
-DATA(lo_demo) = NEW zcl_order_service( ).
-out->write( lo_demo->get_top_country_revenue( ) ).
-out->write( |Simulación ENTERPRISE sobre 5000 EUR: { lo_demo->calculate_net_after_tier( iv_amount = 5000 iv_tier = 'ENTERPRISE' ) DECIMALS = 2 } EUR| ).
 `,
   },
   {
@@ -460,7 +465,7 @@ SELECT order_id, company_name, country, customer_tier, net_amount, status_text, 
   ORDER BY net_amount DESCENDING
   INTO TABLE @DATA(lt_overview).
 
-out->write( |Open CDS zlab_i_order_overview -> { lines( lt_overview ) } registros activos:| ).
+cl_demo_output=>write( |Open CDS zlab_i_order_overview -> { lines( lt_overview ) } registros activos:| ).
 
 * 2. Instanciar clase global ZCL_ORDER_SERVICE definida en el repositorio ZLAB_CORE
 DATA(lo_service) = NEW zcl_order_service( ).
@@ -472,14 +477,15 @@ LOOP AT lt_overview INTO DATA(ls_row).
     iv_tier   = ls_row-customer_tier
   ).
   lv_total_desc += lv_neto.
-  out->write( |  { ls_row-order_id } ({ ls_row-country }) \\| { ls_row-company_name } \\| { ls_row-status_text } \\| Neto tier: { lv_neto DECIMALS = 2 } EUR| ).
+  cl_demo_output=>write( |  { ls_row-order_id } ({ ls_row-country }) \\| { ls_row-company_name } \\| { ls_row-status_text } \\| Neto tier: { lv_neto DECIMALS = 2 } EUR| ).
 ENDLOOP.
 
 * 3. Punto de interrupción interactivo -> abre la pestaña "Depurador"
 BREAK-POINT.
 
-out->write( |Facturación neta ajustada por tier: { lv_total_desc DECIMALS = 2 } EUR| ).
-out->write( lo_service->get_top_country_revenue( ) ).
+cl_demo_output=>write( |Facturación neta ajustada por tier: { lv_total_desc DECIMALS = 2 } EUR| ).
+cl_demo_output=>write( lo_service->get_top_country_revenue( ) ).
+cl_demo_output=>display( ).
 `,
   },
   {
@@ -502,7 +508,7 @@ TABLES: zlab_orders.
 SELECTION-SCREEN BEGIN OF BLOCK b1 WITH FRAME TITLE 'Filtros de Pedidos Sintéticos (R/3 Clásico)'.
   SELECT-OPTIONS: s_cust FOR zlab_orders-customer_id DEFAULT 'CUST-001' TO 'CUST-004'.
   PARAMETERS: p_status TYPE string DEFAULT 'APPROVED',
-              p_minamt TYPE p DEFAULT 500 OBLIGATORY,
+              p_minamt TYPE p LENGTH 13 DECIMALS 2 DEFAULT 500 OBLIGATORY,
               p_alv    AS CHECKBOX DEFAULT 'X'.
 SELECTION-SCREEN END OF BLOCK b1.
 
@@ -529,7 +535,7 @@ TOP-OF-PAGE.
 
 START-OF-SELECTION.
   DATA lt_orders TYPE STANDARD TABLE OF zlab_orders.
-  DATA lv_total  TYPE p VALUE 0.
+  DATA lv_total  TYPE p LENGTH 13 DECIMALS 2 VALUE 0.
 
   SELECT order_id, customer_id, product_id, quantity, net_amount, currency, status
     FROM zlab_orders
@@ -607,9 +613,9 @@ START-OF-SELECTION.
 CLASS zcl_descuento_debug DEFINITION.
   PUBLIC SECTION.
     METHODS aplicar_descuento
-      IMPORTING iv_importe   TYPE p
-                iv_porcentaje TYPE p
-      RETURNING VALUE(rv_neto) TYPE p.
+      IMPORTING iv_importe    TYPE decfloat34
+                iv_porcentaje TYPE decfloat34
+      RETURNING VALUE(rv_neto) TYPE decfloat34.
 ENDCLASS.
 
 CLASS zcl_descuento_debug IMPLEMENTATION.
@@ -619,8 +625,8 @@ CLASS zcl_descuento_debug IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
-FORM calcular_acumulado USING iv_valor TYPE p CHANGING cv_total TYPE p.
-  DATA lv_incremento TYPE p.
+FORM calcular_acumulado USING iv_valor TYPE decfloat34 CHANGING cv_total TYPE decfloat34.
+  DATA lv_incremento TYPE p LENGTH 13 DECIMALS 2.
   lv_incremento = iv_valor.
   cv_total = cv_total + lv_incremento.
 ENDFORM.
@@ -628,12 +634,12 @@ ENDFORM.
 START-OF-SELECTION.
   TYPES: BEGIN OF ty_linea,
            codigo  TYPE string,
-           importe TYPE p,
-           neto    TYPE p,
+           importe TYPE p LENGTH 13 DECIMALS 2,
+           neto    TYPE p LENGTH 13 DECIMALS 2,
          END OF ty_linea.
 
   DATA lt_lineas TYPE STANDARD TABLE OF ty_linea.
-  DATA lv_acum   TYPE p VALUE 0.
+  DATA lv_acum   TYPE p LENGTH 13 DECIMALS 2 VALUE 0.
   DATA(lo_calc)  = NEW zcl_descuento_debug( ).
 
   APPEND VALUE ty_linea( codigo = 'POS-01' importe = 1000 ) TO lt_lineas.
@@ -676,8 +682,8 @@ CLASS zcl_cloud_classrun_demo DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     INTERFACES if_oo_adt_classrun.
     METHODS calcular_margen_vip
-      IMPORTING iv_neto        TYPE p
-      RETURNING VALUE(rv_vip)  TYPE p.
+      IMPORTING iv_neto        TYPE decfloat34
+      RETURNING VALUE(rv_vip)  TYPE decfloat34.
 ENDCLASS.
 
 CLASS zcl_cloud_classrun_demo IMPLEMENTATION.
@@ -699,7 +705,7 @@ CLASS zcl_cloud_classrun_demo IMPLEMENTATION.
     out->write( data = lt_approved name = 'Pedidos APPROVED (ABAP Cloud)' ).
 
     " 2. Cálculo funcional REDUCE sobre resultados
-    DATA(lv_total) = REDUCE p(
+    DATA(lv_total) = REDUCE decfloat34(
       INIT sum = 0
       FOR ls_ord IN lt_approved
       NEXT sum = sum + ls_ord-net_amount
@@ -752,7 +758,7 @@ FUNCTION z_lab_validar_credito.
 ENDFUNCTION.
 
 START-OF-SELECTION.
-  DATA lv_margen TYPE p.
+  DATA lv_margen TYPE p LENGTH 13 DECIMALS 2.
   DATA lv_estado TYPE string.
 
   " 1. Llamada válida a módulo de función Z_LAB_VALIDAR_CREDITO
@@ -768,7 +774,7 @@ START-OF-SELECTION.
       limite_excedido  = 2
       OTHERS           = 3.
 
-  out->write( |Caso 1 -> sy-subrc={ sy-subrc } · Estado={ lv_estado } · Margen={ lv_margen } EUR| ).
+  cl_demo_output=>write( |Caso 1 -> sy-subrc={ sy-subrc } · Estado={ lv_estado } · Margen={ lv_margen } EUR| ).
 
   " 2. Llamada con excepción clásica capturada vía sy-subrc = 2
   CALL FUNCTION 'Z_LAB_VALIDAR_CREDITO'
@@ -783,7 +789,7 @@ START-OF-SELECTION.
       limite_excedido  = 2
       OTHERS           = 3.
 
-  out->write( |Caso 2 (exceso límite) -> sy-subrc={ sy-subrc } (esperado = 2)| ).
+  cl_demo_output=>write( |Caso 2 (exceso límite) -> sy-subrc={ sy-subrc } (esperado = 2)| ).
 
   " 3. Prueba transaccional LUW: INSERT + ROLLBACK WORK revierte el cambio
   SELECT COUNT(*) FROM zlab_orders INTO @DATA(lv_antes).
@@ -802,7 +808,8 @@ START-OF-SELECTION.
   ROLLBACK WORK.
   SELECT COUNT(*) FROM zlab_orders INTO @DATA(lv_despues).
 
-  out->write( |LUW sintética -> Antes: { lv_antes } · Tras INSERT: { lv_durante } · Tras ROLLBACK WORK: { lv_despues }| ).
+  cl_demo_output=>write( |LUW sintética -> Antes: { lv_antes } · Tras INSERT: { lv_durante } · Tras ROLLBACK WORK: { lv_despues }| ).
+  cl_demo_output=>display( ).
   MESSAGE 'Validación de CALL FUNCTION y ROLLBACK WORK completada con éxito.' TYPE 'S'.
 `,
   },
@@ -823,7 +830,7 @@ START-OF-SELECTION.
 * =========================================================================
 
 FORM log_banner USING iv_title TYPE string.
-  out->write( |--- { iv_title } ---| ).
+  cl_demo_output=>write( |--- { iv_title } ---| ).
 ENDFORM.
 
 PERFORM log_banner USING '1. AUTORIZACIONES SIMULADAS (AUTHORITY-CHECK / SU53)'.
@@ -834,20 +841,20 @@ AUTHORITY-CHECK OBJECT 'ZLAB_ORD'
 DATA(lv_subrc_create) = sy-subrc.
 
 IF lv_subrc_create = 0.
-  out->write( 'Crear pedido en ES (ACTVT=01): AUTORIZADO (sy-subrc = 0)' ).
+  cl_demo_output=>write( 'Crear pedido en ES (ACTVT=01): AUTORIZADO (sy-subrc = 0)' ).
 ELSE.
   MESSAGE ID 'ZLAB_MSG' TYPE 'W' NUMBER '002' WITH 'ZLAB_ORD' '01' 'ES' INTO DATA(lv_auth_warn).
-  out->write( |Crear pedido en ES: DENEGADO (sy-subrc = { lv_subrc_create }) -> { lv_auth_warn }| ).
+  cl_demo_output=>write( |Crear pedido en ES: DENEGADO (sy-subrc = { lv_subrc_create }) -> { lv_auth_warn }| ).
 ENDIF.
 
 AUTHORITY-CHECK OBJECT 'ZLAB_ORD'
   ID 'ACTVT' FIELD '06'
   ID 'COUNTRY' FIELD 'DE'.
-out->write( |Borrar pedido en DE (ACTVT=06): sy-subrc = { sy-subrc } (consulta pestaña Traza ST05/SAT/SU53)| ).
+cl_demo_output=>write( |Borrar pedido en DE (ACTVT=06): sy-subrc = { sy-subrc } (consulta pestaña Traza ST05/SAT/SU53)| ).
 
 PERFORM log_banner USING '2. CLASE DE MENSAJES SE91 (ZLAB_MSG)'.
 MESSAGE ID 'ZLAB_MSG' TYPE 'S' NUMBER '001' WITH 'ORD-EML-01' '1450' 'EUR' INTO DATA(lv_msg_txt).
-out->write( |Plantilla SE91 resuelta: { lv_msg_txt }| ).
+cl_demo_output=>write( |Plantilla SE91 resuelta: { lv_msg_txt }| ).
 
 PERFORM log_banner USING '3. RAP EML (CREATE + VALIDACIÓN + ACTION approveOrder + READ)'.
 
@@ -859,9 +866,9 @@ MODIFY ENTITIES OF zlab_i_order_overview
   FAILED DATA(lt_failed_val)
   REPORTED DATA(lt_reported_val).
 
-out->write( |Validación BDEF validateAmount -> fallidos: { lines( lt_failed_val ) }| ).
+cl_demo_output=>write( |Validación BDEF validateAmount -> fallidos: { lines( lt_failed_val ) }| ).
 LOOP AT lt_reported_val INTO DATA(ls_rep).
-  out->write( |  [REPORTED { ls_rep-severity }] { ls_rep-message }| ).
+  cl_demo_output=>write( |  [REPORTED { ls_rep-severity }] { ls_rep-message }| ).
 ENDLOOP.
 
 * B) Crear pedido válido y aprobarlo mediante la acción RAP approveOrder
@@ -888,7 +895,7 @@ READ ENTITIES OF zlab_i_order_overview
   RESULT DATA(lt_read_res).
 
 LOOP AT lt_read_res INTO DATA(ls_ord).
-  out->write( |EML READ -> { ls_ord-order_id } \\| Cliente: { ls_ord-customer_id } \\| Importe: { ls_ord-net_amount } \\| Estado: { ls_ord-status }| ).
+  cl_demo_output=>write( |EML READ -> { ls_ord-order_id } \\| Cliente: { ls_ord-customer_id } \\| Importe: { ls_ord-net_amount } \\| Estado: { ls_ord-status }| ).
 ENDLOOP.
 
 PERFORM log_banner USING '4. CONSULTA SQL PARA TRAZA ST05 Y PERFILADOR SAT'.
@@ -899,8 +906,9 @@ SELECT status, COUNT( * ) AS total_rows, SUM( net_amount ) AS total_eur
   INTO TABLE @DATA(lt_stats).
 
 LOOP AT lt_stats INTO DATA(ls_stat).
-  out->write( |  Estado { ls_stat-status }: { ls_stat-total_rows } pedidos · { ls_stat-total_eur } EUR| ).
+  cl_demo_output=>write( |  Estado { ls_stat-status }: { ls_stat-total_rows } pedidos · { ls_stat-total_eur } EUR| ).
 ENDLOOP.
+cl_demo_output=>display( ).
 
 MESSAGE s004(zlab_msg) WITH 'ORD-EML-01' 'approveOrder'.
 `,

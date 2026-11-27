@@ -41,6 +41,10 @@ export function lintAbapCode(code: string): LintIssue[] {
   let insideCatch = false;
   let catchLine = 0;
   let catchHasStatements = false;
+  let hasClassrunInterface = /\bINTERFACES\s+if_oo_adt_classrun\b/i.test(code);
+  let hasReportStatement = /^\s*REPORT\s+\w+/im.test(code);
+  let warnedOutInReport = false;
+  const guardedFaeTables = new Set<string>();
 
   for (let i = 0; i < lines.length; i++) {
     const rawLine = lines[i];
@@ -155,6 +159,59 @@ export function lintAbapCode(code: string): LintIssue[] {
         severity: 'info',
         message: 'Uso de SELECT * detectado.',
         suggestion: 'Especifica la lista explícita de columnas necesarias para optimizar ancho de banda y memoria.',
+      });
+    }
+
+    // Track IS NOT INITIAL / lines(...) > 0 guards for FOR ALL ENTRIES safety
+    const notInitGuard = codeOnly.match(/\bIF\s+(?:NOT\s+)?(\w+)\s+IS\s+NOT\s+INITIAL\b/i);
+    if (notInitGuard) {
+      guardedFaeTables.add(notInitGuard[1].toLowerCase());
+    }
+    const notIsInitGuard = codeOnly.match(/\bIF\s+NOT\s+(\w+)\s+IS\s+INITIAL\b/i);
+    if (notIsInitGuard) {
+      guardedFaeTables.add(notIsInitGuard[1].toLowerCase());
+    }
+    const linesGuard = codeOnly.match(/\bIF\s+lines\(\s*(\w+)\s*\)\s*(?:>|>=|<>)\s*0\b/i);
+    if (linesGuard) {
+      guardedFaeTables.add(linesGuard[1].toLowerCase());
+    }
+
+    // FOR ALL ENTRIES without IS NOT INITIAL guard (classic SAP full-table-scan pitfall)
+    const faeMatch = codeOnly.match(/\bFOR\s+ALL\s+ENTRIES\s+IN\s+@?(\w+)\b/i);
+    if (faeMatch && !guardedFaeTables.has(faeMatch[1].toLowerCase())) {
+      issues.push({
+        line: lineNum,
+        ruleId: 'PERF-FAE',
+        severity: 'warning',
+        message: `FOR ALL ENTRIES IN ${faeMatch[1].toUpperCase()} sin comprobación previa IS NOT INITIAL: si la tabla está vacía, SAP real lee TODA la tabla de BD.`,
+        suggestion: `Protege siempre el SELECT con: IF ${faeMatch[1]} IS NOT INITIAL. ... ENDIF.`,
+      });
+    }
+
+    // Packed TYPE p without DECIMALS (in real SAP ABAP, TYPE p defaults to 0 decimals and rounds away cents!)
+    if (
+      /\bTYPE\s+p\b/i.test(codeOnly) &&
+      !/\bDECIMALS\s+\d+/i.test(codeOnly) &&
+      !/\bTYPE\s+p\s+LENGTH\s+\d+\s+DECIMALS\s+\d+/i.test(codeOnly)
+    ) {
+      issues.push({
+        line: lineNum,
+        ruleId: 'TYPE-P-DEC',
+        severity: 'warning',
+        message: 'Declaración TYPE p sin DECIMALS: en SAP ABAP real TYPE p tiene 0 decimales y trunca/redondea céntimos.',
+        suggestion: 'Especifica TYPE p LENGTH 13 DECIMALS 2 en variables/estructuras, o usa TYPE decfloat34 en firmas de métodos.',
+      });
+    }
+
+    // out->write( ) outside IF_OO_ADT_CLASSRUN (does not compile in real SAP REPORT programs)
+    if (!warnedOutInReport && (hasReportStatement || !hasClassrunInterface) && /\bout->write\s*\(/i.test(codeOnly)) {
+      warnedOutInReport = true;
+      issues.push({
+        line: lineNum,
+        ruleId: 'SYNTAX-OUT',
+        severity: 'warning',
+        message: 'out->write( ) solo existe en clases con INTERFACES if_oo_adt_classrun (no compila en un REPORT real de SAP).',
+        suggestion: 'En un REPORT usa cl_demo_output=>write( ) o WRITE /; en ABAP Cloud usa CLASS ... INTERFACES if_oo_adt_classrun.',
       });
     }
   }

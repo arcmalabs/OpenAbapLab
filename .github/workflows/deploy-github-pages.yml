@@ -29,8 +29,13 @@ jobs:
       - name: Install TypeScript compiler for browser runtime bundle
         run: npm install --no-audit --no-fund --ignore-scripts
 
-      - name: Build 100% client-side OpenABAP browser runtime
-        run: node scripts/build-abap-browser-runtime.mjs
+      - name: Typecheck, build browser runtime & run automated test suite
+        run: |
+          npm run typecheck
+          npm run build:runtime
+          npm test
+          for f in public/openui5/*.js public/openui5/controller/*.js public/openui5/model/*.js; do node --check "$f"; done
+          python3 -c "import glob, xml.etree.ElementTree as ET; [ET.parse(p) for p in glob.glob('public/openui5/view/*.xml')]"
 
       - name: Prepare static Pages directory
         env:

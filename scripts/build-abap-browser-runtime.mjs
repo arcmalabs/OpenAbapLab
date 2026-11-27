@@ -4,6 +4,8 @@ import ts from 'typescript';
 
 const ROOT = process.cwd();
 const OUT_FILE = path.join(ROOT, 'public/openui5/model/abapBrowserRuntime.js');
+const INITIAL_DATA_FILE = path.join(ROOT, 'public/openui5/model/initialData.js');
+const BLUEPRINT_DATA_FILE = path.join(ROOT, 'lib/abap/blueprintData.json');
 
 const SOURCES = [
   { id: './database', file: 'lib/abap/database.ts' },
@@ -265,13 +267,70 @@ ${moduleEntries}
     });
   }
 
-  function runAtcCheckInBrowser() {
+  function mergeRepositoryObjects(userObjects) {
+    var aBuiltins = (examplesMod.SANDBOX_EXAMPLES || []).map(function (ex) {
+      return {
+        id: ex.id || "",
+        name: ex.name || "",
+        objectType: ex.objectType || "PROG",
+        packageName: ex.packageName || "ZLAB_CORE",
+        code: typeof ex.code === "string" ? ex.code : "",
+        custom: false,
+        storage: "builtin"
+      };
+    });
+
+    if (!Array.isArray(userObjects) || userObjects.length === 0) {
+      return aBuiltins;
+    }
+
+    var merged = aBuiltins.slice();
+    var byId = Object.create(null);
+    var byName = Object.create(null);
+    for (var i = 0; i < merged.length; i++) {
+      if (merged[i].id) { byId[merged[i].id] = i; }
+      if (merged[i].name) { byName[String(merged[i].name).toLowerCase()] = i; }
+    }
+
+    for (var u = 0; u < userObjects.length; u++) {
+      var raw = userObjects[u];
+      if (!raw || typeof raw !== "object" || typeof raw.code !== "string" || !raw.code.trim()) {
+        continue;
+      }
+      var norm = {
+        id: String(raw.id || ""),
+        name: String(raw.name || raw.techName || ("z_local_" + (u + 1))),
+        objectType: String(raw.objectType || "PROG").toUpperCase(),
+        packageName: String(raw.packageName || "$TMP").toUpperCase(),
+        code: raw.code,
+        custom: true,
+        storage: "indexeddb"
+      };
+      var matchIdx = -1;
+      if (norm.id && Object.prototype.hasOwnProperty.call(byId, norm.id)) {
+        matchIdx = byId[norm.id];
+      } else if (Object.prototype.hasOwnProperty.call(byName, norm.name.toLowerCase())) {
+        matchIdx = byName[norm.name.toLowerCase()];
+      }
+      if (matchIdx >= 0) {
+        merged[matchIdx] = norm;
+      } else {
+        byId[norm.id] = merged.length;
+        byName[norm.name.toLowerCase()] = merged.length;
+        merged.push(norm);
+      }
+    }
+    return merged;
+  }
+
+  function runAtcCheckInBrowser(userObjects) {
     hydrateBrowserState();
     var db = databaseMod.getLiveDatabase();
     var dbWithCds = workbenchMod.buildDatabaseWithMaterializedCds(db);
-    var aExamples = examplesMod.SANDBOX_EXAMPLES || [];
-    var repoSources = aExamples
-      .filter(function (e) { return e.objectType === "CLAS"; })
+    var aAllObjects = mergeRepositoryObjects(userObjects);
+    var userObjectsChecked = aAllObjects.filter(function (o) { return o.storage === "indexeddb"; }).length;
+    var repoSources = aAllObjects
+      .filter(function (e) { return e.objectType === "CLAS" || e.objectType === "INTF" || e.objectType === "INCL" || e.objectType === "FUGR"; })
       .map(function (e) { return e.code; });
 
     var totalLintErrors = 0;
@@ -294,15 +353,17 @@ ${moduleEntries}
       });
     }
 
-    for (var j = 0; j < aExamples.length; j++) {
-      var ex = aExamples[j];
+    for (var j = 0; j < aAllObjects.length; j++) {
+      var ex = aAllObjects[j];
+      var originSuffix = ex.storage === "indexeddb" ? " [SE80 Local]" : "";
+      var objLabel = (ex.objectType || "PROG") + " " + ex.name.toUpperCase() + originSuffix;
       var issues = linterMod.lintAbapCode(ex.code);
       var errs = issues.filter(function (x) { return x.severity === "error"; }).length;
       var warns = issues.filter(function (x) { return x.severity === "warning"; }).length;
       totalLintErrors += errs;
       totalLintWarnings += warns;
       details.push({
-        object: (ex.objectType || "PROG") + " " + ex.name.toUpperCase(),
+        object: objLabel,
         check: "Clean ABAP / Cumplimiento Legal",
         status: errs > 0 ? "ERROR" : (warns > 0 ? "WARN" : "OK"),
         detail: errs + " errores, " + warns + " avisos"
@@ -316,13 +377,19 @@ ${moduleEntries}
         });
         var passed = runRes.unitTests.filter(function (t) { return t.status === "passed"; }).length;
         var failed = runRes.unitTests.filter(function (t) { return t.status === "failed"; }).length;
+        var hasRuntimeErr = !runRes.success && runRes.errors && runRes.errors.length > 0;
+        if (hasRuntimeErr && failed === 0) {
+          failed = 1;
+        }
         totalTestsPassed += passed;
         totalTestsFailed += failed;
         details.push({
-          object: (ex.objectType || "CLAS") + " " + ex.name.toUpperCase(),
+          object: objLabel,
           check: "ABAP Unit Suite",
-          status: failed > 0 ? "ERROR" : "OK",
-          detail: passed + "/" + (passed + failed) + " pruebas unitarias aprobadas (" + runRes.durationMs + " ms)"
+          status: (failed > 0 || hasRuntimeErr) ? "ERROR" : "OK",
+          detail: hasRuntimeErr
+            ? ("Error ejecutando tests: " + runRes.errors[0].message)
+            : (passed + "/" + (passed + failed) + " pruebas unitarias aprobadas (" + runRes.durationMs + " ms)")
         });
       }
     }
@@ -336,6 +403,7 @@ ${moduleEntries}
         totalLintWarnings: totalLintWarnings,
         totalTestsPassed: totalTestsPassed,
         totalTestsFailed: totalTestsFailed,
+        userObjectsChecked: userObjectsChecked,
         checkedAt: new Date().toISOString()
       },
       details: details
@@ -592,7 +660,7 @@ ${moduleEntries}
           return {
             ok: true,
             status: 200,
-            data: runAtcCheckInBrowser()
+            data: runAtcCheckInBrowser(body.userObjects)
           };
         }
 
@@ -601,13 +669,13 @@ ${moduleEntries}
           var released = workbenchMod.releaseTransportRequest(trId);
           persistBrowserState();
           var wbSnap = workbenchMod.getWorkbenchSnapshot();
-          var aExamples = examplesMod.SANDBOX_EXAMPLES || [];
+          var aMergedObjects = mergeRepositoryObjects(body.userObjects);
           return {
             ok: true,
             status: 200,
             data: {
               success: true,
-              message: "Orden de transporte " + released.id + " liberada con " + released.objects.length + " objetos reproducibles.",
+              message: "Orden de transporte " + released.id + " liberada con " + released.objects.length + " objetos Workbench y " + aMergedObjects.length + " objetos fuente.",
               transport: released,
               workbench: wbSnap,
               exportBundle: {
@@ -619,11 +687,12 @@ ${moduleEntries}
                 ddicTables: wbSnap.ddicTables,
                 cdsViews: wbSnap.cdsViews,
                 serviceBindings: wbSnap.serviceBindings,
-                programsAndClasses: aExamples.map(function (e) {
+                programsAndClasses: aMergedObjects.map(function (e) {
                   return {
                     objectType: e.objectType || "PROG",
                     packageName: e.packageName || "ZLAB_CORE",
                     name: e.name,
+                    storage: e.storage || "builtin",
                     code: e.code
                   };
                 })
@@ -969,3 +1038,68 @@ ${moduleEntries}
 
 fs.writeFileSync(OUT_FILE, bundle, 'utf8');
 console.log(`Built ${OUT_FILE} (${Math.round(Buffer.byteLength(bundle, 'utf8') / 1024)} KB)`);
+
+// Also regenerate public/openui5/model/initialData.js from lib/abap/* + lib/abap/blueprintData.json
+// so examples, ZLAB_AGORA courses, workbench defaults, and blueprint metadata never drift out of sync.
+const __evalModules = {};
+for (const mod of SOURCES) {
+  const code = compileCjsModule(mod.file);
+  __evalModules[mod.id] = new Function('require', 'exports', 'module', code);
+}
+const __evalCache = {};
+function __evalRequire(id) {
+  if (__evalCache[id]) return __evalCache[id].exports;
+  const factory = __evalModules[id];
+  if (!factory) throw new Error(`Build-time module not found: ${id}`);
+  const m = { exports: {} };
+  __evalCache[id] = m;
+  factory(__evalRequire, m.exports, m);
+  return m.exports;
+}
+
+const evalDbMod = __evalRequire('./database');
+const evalCdsMod = __evalRequire('./cds');
+const evalWbMod = __evalRequire('./workbench');
+const evalExamplesMod = __evalRequire('./examples');
+const evalInterpMod = __evalRequire('./interpreter');
+
+const freshWorkbench = evalWbMod.resetWorkbenchState();
+const freshDb = evalDbMod.createSeedDatabase();
+const firstView = freshWorkbench.cdsViews[0];
+const examples = evalExamplesMod.SANDBOX_EXAMPLES || [];
+const firstExample = examples[0];
+const rawInitialRun = firstExample
+  ? evalInterpMod.executeAbapSandbox(firstExample.code, {
+      mode: 'run',
+      database: evalDbMod.cloneDatabase(freshDb),
+    })
+  : { success: true, output: [], errors: [], unitTests: [], lintIssues: [] };
+
+const initialRun = {
+  ...rawInitialRun,
+  outputText: Array.isArray(rawInitialRun.output) ? rawInitialRun.output.join('\n') : '',
+};
+
+const blueprint = JSON.parse(fs.readFileSync(BLUEPRINT_DATA_FILE, 'utf8'));
+
+const initialDataPayload = {
+  examples,
+  database: freshDb,
+  workbench: {
+    ...freshWorkbench,
+    initialCdsPreview: firstView ? evalCdsMod.evaluateCdsView(firstView.sourceCode, freshDb) : null,
+    metadataXml: evalWbMod.generateODataV4MetadataXml(),
+  },
+  initialRun,
+  blueprint,
+};
+
+const initialDataSrc = `/* Auto-generated by scripts/build-abap-browser-runtime.mjs from lib/abap/* and lib/abap/blueprintData.json */
+sap.ui.define([], function () {
+  "use strict";
+  return ${JSON.stringify(initialDataPayload)};
+});
+`;
+
+fs.writeFileSync(INITIAL_DATA_FILE, initialDataSrc, 'utf8');
+console.log(`Built ${INITIAL_DATA_FILE} (${Math.round(Buffer.byteLength(initialDataSrc, 'utf8') / 1024)} KB)`);
