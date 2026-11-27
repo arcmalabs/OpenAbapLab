@@ -1,5 +1,6 @@
-![OpenABAP Lab Logo](public/openui5/assets/openabap-lab-logo.png)
-
+<p align="center">
+  <img src="public/openui5/assets/openabap-lab-logo.png" alt="OpenABAP Lab Logo" width="300">
+</p>
 # OpenABAP Lab
 
 **Aprende, practica y depura ABAP moderno, Open CDS, RAP y OpenUI5 directamente en tu navegador — abierto y sin servidores.**  
@@ -13,7 +14,8 @@
 > **Autor / Author:** [Alberto Arce](https://www.linkedin.com/in/albertoarce)
 
 ---
-
+![OpenABAP Lab — PFCG and Transports](docs/screenshots/00-OpenAbapLab-Demo.mp4)
+---
 ## Español
 
 ### ¿Por qué existe OpenABAP Lab?
